@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import {
   CheckCircle2,
@@ -9,6 +10,7 @@ import {
   X,
 } from '@lucide/vue'
 import { api, isMockApi } from '../api'
+import { ApiRequestError } from '../api/http'
 import type { SyncStatus, SyncStatusValue } from '../api/types'
 import { formatDateTime } from '../utils/format'
 
@@ -20,6 +22,7 @@ const status = ref<SyncStatus | null>(null)
 const loading = ref(false)
 const starting = ref(false)
 const error = ref<string | null>(null)
+const errorCode = ref<string | null>(null)
 const full = ref(false)
 const showRefresh = ref(false)
 const closeButton = ref<HTMLButtonElement | null>(null)
@@ -29,6 +32,14 @@ const active = computed(() => status.value?.active ?? false)
 const startDisabled = computed(
   () => isMockApi || active.value || starting.value,
 )
+const needsSettings = computed(() => {
+  const codes = new Set([
+    'CREDENTIALS_MISSING',
+    'CREDENTIALS_INVALID',
+    'ADAPTER_CONNECT_FAILED',
+  ])
+  return codes.has(status.value?.lastErrorCode ?? '') || codes.has(errorCode.value ?? '')
+})
 
 function statusLabel(value: SyncStatusValue): string {
   return t(`sync.status.${value}`)
@@ -79,6 +90,7 @@ async function startSync() {
   if (startDisabled.value) return
   starting.value = true
   error.value = null
+  errorCode.value = null
   showRefresh.value = false
   try {
     await api.startSync({ full: full.value })
@@ -86,6 +98,7 @@ async function startSync() {
     startPolling()
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : String(cause)
+    errorCode.value = cause instanceof ApiRequestError ? (cause.code ?? null) : null
   } finally {
     starting.value = false
   }
@@ -176,6 +189,14 @@ onBeforeUnmount(() => {
               <strong>{{ t('sync.status.error') }}</strong>
               <p>{{ status.lastErrorMessage }}</p>
               <code>{{ status.lastErrorCode }}</code>
+              <RouterLink
+                v-if="needsSettings"
+                to="/settings"
+                class="sync-settings-link"
+                @click="close"
+              >
+                {{ t('sync.openSettings') }}
+              </RouterLink>
             </div>
           </div>
 
@@ -220,7 +241,17 @@ onBeforeUnmount(() => {
             </button>
           </div>
 
-          <div v-if="error" class="sync-inline-error">{{ error }}</div>
+          <div v-if="error" class="sync-inline-error">
+            {{ error }}
+            <RouterLink
+              v-if="needsSettings"
+              to="/settings"
+              class="sync-settings-link"
+              @click="close"
+            >
+              {{ t('sync.openSettings') }}
+            </RouterLink>
+          </div>
 
           <div class="sync-list">
             <div v-if="loading && !status" class="sync-loading">
@@ -389,6 +420,16 @@ onBeforeUnmount(() => {
   margin-top: 3px;
   color: var(--text-faint);
   font-size: 0.72rem;
+}
+
+.sync-settings-link {
+  display: inline-block;
+  margin-top: 6px;
+  margin-left: 6px;
+  color: var(--accent-strong);
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-decoration: underline;
 }
 
 .sync-success {

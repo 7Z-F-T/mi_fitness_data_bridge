@@ -23,11 +23,11 @@
 
 ## Real account setup / 真实账户配置的边界
 
-The current CLI expects an existing Mi Fitness `user_id` and `passToken` and does **not** offer a one-click account authorization or guided token-acquisition flow. If you do not already have credentials obtained through a method you understand and trust, use the synthetic demo instead. Do not give an unknown website, hosted agent or maintainer your password or token. No new credential-acquisition method has been validated for this launch.
+The project still expects an existing Mi Fitness `user_id` and `passToken` and does **not** offer one-click Xiaomi authorization or a guided token-acquisition flow. The local web Settings page can validate and save credentials you obtained yourself, but it does not capture a Xiaomi login result. If you do not already have credentials obtained through a method you understand and trust, use the synthetic demo instead. Do not give an unknown website, hosted agent or maintainer your password or token.
 
-当前 CLI 需要已有的 `user_id` 和 `passToken`，**不提供一键账号授权，也没有经本轮验证的凭证获取向导**。如果尚未通过自己理解并信任的方法取得凭证，先停留在合成演示；不要为了试用，向陌生网站、托管代理或维护者提供账号密码和 Token。
+项目仍需要已有的 `user_id` 和 `passToken`，**不提供一键小米账号授权，也没有经本轮验证的凭证获取向导**。本地 Web「设置」页可以验证并保存你自己取得的凭证，但不会抓取小米登录结果。如果尚未通过自己理解并信任的方法取得凭证，先停留在合成演示；不要为了试用，向陌生网站、托管代理或维护者提供账号密码和 Token。
 
-If you already have authorized credentials, use interactive `mi-fitness-bridge setup`; never pass tokens as command-line arguments. `doctor` may contact Xiaomi when credentials are configured. All tests and public bug reports must use synthetic or mocked data.
+If you already have authorized credentials, use interactive `mi-fitness-bridge setup` or the loopback web Settings page; never pass tokens as command-line arguments. `doctor` may contact Xiaomi when credentials are configured. All tests and public bug reports must use synthetic or mocked data.
 
 ## Report compatibility without exposing data / 安全反馈兼容性
 

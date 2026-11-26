@@ -12,11 +12,17 @@ Report suspected credential exposure or a vulnerability privately to the reposit
 
 This project is designed for local, single-user access to data the user is authorized to access. A hosted credential proxy, shared-token service, or public internet deployment is outside the supported security model.
 
+## Local web settings
+
+The local web dashboard is loopback-only; `mi-fitness-bridge web --host` refuses any non-loopback address. Its Settings page can submit a Xiaomi `user_id`/`passToken` or an optional AI API key through `POST /api/settings/*`. These requests require the custom `X-Mi-Fitness-Confirm: settings` header, are accepted only as JSON request bodies, and write secrets to the OS keyring. Secrets must never appear in a response, log, URL, `localStorage`/`sessionStorage`, or `config.json`. The browser keeps form values only in memory and clears them after a successful save.
+
+Do not put this API behind a reverse proxy, tunnel, or hosted authentication layer. Sync and coach endpoints never accept credential fields; only the settings endpoints do.
+
 ## Optional coach and LLM egress
 
-The `coach` extension is optional and off by default. Its API keys live only in the OS keyring, are configured only through interactive `mi-fitness-bridge coach setup`, and are never accepted in CLI flags, MCP arguments, HTTP requests, environment variables, or `config.json`.
+The `coach` extension is optional and off by default. Its API keys live only in the OS keyring, are configured through interactive `mi-fitness-bridge coach setup` or the loopback web Settings page, and are never accepted in CLI flags, MCP arguments, environment variables, HTTP responses, or `config.json`. The only HTTP request-body path is `POST /api/settings/coach` on loopback with the settings confirmation header.
 
-Remote LLM endpoints require consent recorded by that interactive setup; localhost/Ollama endpoints are treated as local. Each AI call still needs an explicit user action. Only a minimized weekly training summary is sent: no `user_id`, device ID, GPS, raw samples, workout/sleep IDs, exact dates, or notes. AI-run metadata records provider/model/token/status only; prompts, responses, exception text, and keys must never be logged.
+Remote LLM endpoints require consent recorded by `coach setup` or the web Settings page; localhost/Ollama endpoints are treated as local. Each AI call still needs an explicit user action. Only a minimized weekly training summary is sent: no `user_id`, device ID, GPS, raw samples, workout/sleep IDs, exact dates, or notes. AI-run metadata records provider/model/token/status only; prompts, responses, exception text, and keys must never be logged.
 
 Do not include coach prompts, responses, API keys, or real health summaries in issues, screenshots, or support reports.
 

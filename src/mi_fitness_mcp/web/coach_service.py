@@ -85,6 +85,16 @@ class CoachWebService:
         )
         return service
 
+    def reload(self) -> None:
+        """Reload non-secret config and drop cached service instances.
+
+        Called after the settings endpoints save account/AI changes so later
+        coach requests see the new provider, consent, or account mapping.
+        """
+        self.config = load_config()
+        self._read_service = None
+        self._write_service = None
+
     def read(self) -> CoachService:
         if self._read_service is None:
             self._read_service = self._build(writable=False)

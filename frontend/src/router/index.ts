@@ -23,6 +23,12 @@ const router = createRouter({
       meta: { titleKey: 'nav.goals' },
     },
     {
+      path: '/settings',
+      name: 'settings',
+      component: () => import('../views/SettingsView.vue'),
+      meta: { titleKey: 'nav.settings' },
+    },
+    {
       path: '/:pathMatch(.*)*',
       redirect: '/',
     },

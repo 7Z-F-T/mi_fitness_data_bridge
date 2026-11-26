@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
+import { RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import {
   Archive,
@@ -322,6 +323,9 @@ async function activatePlan(plan: CoachPlan) {
           <span class="badge">
             {{ status?.remoteConsentAt || isLocalEndpoint ? t('coach.statusConsent') : t('coach.statusNoConsent') }}
           </span>
+          <RouterLink class="ghost-button" to="/settings">
+            {{ t('coach.openSettings') }}
+          </RouterLink>
           <button class="ghost-button" :disabled="busy" @click="refresh">
             {{ t('coach.refresh') }}
           </button>

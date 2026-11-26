@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+- Add local web Settings for usability without weakening the local-first security model:
+  - New `GET/POST /api/settings/account`: validates a submitted Xiaomi `user_id`/`passToken`, persists the rotated token in the OS keyring, and updates `config.mode`/`region`. Token expiry no longer requires returning to the terminal; when an account is already stored, the form accepts only a new passToken.
+  - New `GET/POST /api/settings/coach`: non-secret AI provider/model/base URL/language/week settings plus a write-only `apiKey`; remote endpoints require explicit consent recorded by the same endpoint. No model call is made while saving.
+  - Both write paths require `X-Mi-Fitness-Confirm: settings`, accept secrets only in the JSON body, and never return/log them or write them to `config.json`. The app reloads cached coach config after a settings write.
+  - Login diagnostics: cookie pastes are normalized (quotes, `userId=`/`passToken=` prefixes, trailing `;`, whitespace); the Settings page shows the stable error code/requestId; network failures return `ACCOUNT_CONNECT_FAILED` instead of a generic credential error. When Xiaomi returns a login payload without `passToken`/`userId`/`ssecurity` (typically a rotated/stale token or risk control), the adapter logs only the response field names and numeric `code` — never values or the upstream description — and the UI explains the rotation/risk-control cause.
+  - `mi-fitness-bridge web --host` now refuses non-loopback addresses; sync failures caused by expired authentication report `CREDENTIALS_INVALID` and point to the Settings page.
+  - New frontend `/settings` page with Xiaomi account re-login and AI configuration; the old informational account modal is removed. Sync and Goals pages link to Settings when credentials or AI consent are missing.
+  - Update `AGENTS.md`, `CLAUDE.md`, `SECURITY.md`, READMEs, and `docs/web-api.md`/`docs/coach.md` to document the narrow loopback-only exception. CLI flags for credentials remain forbidden.
+  - Tests use synthetic credentials and monkeypatched keyring/adapter functions; no real Xiaomi, AI, keyring, or user config is touched.
+
 - Keep the fork under **AGPL-3.0-only**, update the package metadata/classifier and contribution terms, and add a fork-provenance + disclaimer section to both READMEs. Original upstream MIT notices, the upstream repository's license history, and third-party attribution remain in `LICENSE` and `THIRD_PARTY_NOTICES.md`.
 
 - Rewrite `README.md` / `README.en.md` as deployment-first runbooks: install extras, account setup, first sync, export, local API + frontend, MCP, optional coach, upgrade/restart, plus command-to-documentation tables. Add [docs/README.md](docs/README.md) as the documentation index and mark historical investigation documents as historical. No runtime behavior changes.

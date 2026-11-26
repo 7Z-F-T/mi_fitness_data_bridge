@@ -99,6 +99,8 @@ mi-fitness-bridge doctor   # checks config, credentials, database, and cloud con
 ```
 
 - `passToken` is read only from the hidden interactive prompt. It is **never accepted as a command-line flag**, and credentials are stored in the OS keyring.
+- Alternatively, start the local web dashboard and sign in from the Settings page (section 5); no terminal round-trip is needed when a token expires, and a saved account only needs the new passToken.
+- `passToken` rotates on every successful login: use the cookie from the most recent Xiaomi login and submit it immediately. Do not interleave CLI `sync`/`doctor` or another web login before/after copying, or the old value becomes invalid.
 - The default cloud region is `cn`; this is a routing default, not a device or region compatibility guarantee.
 - A cloud check in `doctor` can fail because of network or upstream changes; local data, exports, and read-only web queries still work offline.
 - Database path precedence: `--db` > `MI_FITNESS_DB_PATH` > configured/default path. `sync`, `export`, `serve`, `doctor`, and `web` accept `--db`.
@@ -176,8 +178,9 @@ pnpm build      # type-check + production build
 ```
 
 - Query endpoints are read-only (SQLite `mode=ro`); `POST /api/sync` uses keyring credentials, writes the local cache, and requires `X-Mi-Fitness-Confirm: sync`.
+- The Settings page (`/settings`) can sign in to Xiaomi again and configure the optional AI coach. `POST /api/settings/*` requires `X-Mi-Fitness-Confirm: settings`; credentials/API keys go only to the OS keyring and are never echoed in responses or logs.
 - Optional coach writes require `X-Mi-Fitness-Confirm: coach`; AI calls also require separate consent.
-- The API **never accepts credentials over HTTP** and binds to `127.0.0.1` by default. Do not expose it publicly.
+- The API only binds to loopback addresses (`127.0.0.1`, `localhost`, `::1`); a non-loopback host is refused at startup. Do not expose it publicly.
 - API contracts, error envelopes, status codes, account selection, and sync history: [local web API](docs/web-api.md). Frontend contract: [frontend/README.md](frontend/README.md).
 
 ### 6. Local MCP server (optional)
@@ -204,6 +207,7 @@ Example local MCP client configuration:
 - The server communicates over stdio and is launched by a local MCP client. Running it directly in a terminal appears to "hang" because it is waiting for MCP messages.
 - It does not contact Xiaomi at startup; cloud connections happen only on demand for status or sync operations.
 - Only one MCP server may use a given database at a time.
+- Tools (23): `get_connection_status`, `sync_data`, `get_sync_status`, `get_profile`, `query_daily_activity`, `query_metric_series`, `query_heart_rate`, `query_body_measurements`, `query_sleep`, `query_workouts`, `query_workout_series`, `workout_detail_series`, `query_spo2`, `query_stress`, `query_abnormal_heart_beat`, `get_data_coverage`, `cancel_sync`, `query_sync_history`, `coach_get_overview`, `coach_recommend_goals`, `coach_save_goal`, `coach_get_plan`, `coach_generate_plan`.
 - Tool contracts, pagination, errors, and side effects: [MCP tool contracts](docs/mcp-tool-contracts.md). Per-second workout detail and GPS: [workout detail feasibility](docs/workout-detail-feasibility.md).
 
 ### 7. Optional coach (goals and training plans)
@@ -218,15 +222,19 @@ mi-fitness-bridge coach plan --goal <goal_id> --generate --fallback --activate
 
 # Optional: configure a remote LLM (interactive; the key goes only to the OS keyring)
 mi-fitness-bridge coach setup
+
+# Or start the local web dashboard and use the Settings page for provider, model,
+# API key, and remote consent.
 ```
 
-Local goals, profiles, and deterministic template plans work without an LLM. Remote AI runs only after explicit configuration, recorded consent, and an explicit user action, and receives only a minimized weekly summary. API keys never enter `config.json`, CLI arguments, MCP arguments, or HTTP. See [coach](docs/coach.md).
+Local goals, profiles, and deterministic template plans work without an LLM. Remote AI runs only after explicit configuration, recorded consent, and an explicit user action, and receives only a minimized weekly summary. API keys never enter `config.json`, CLI arguments, MCP arguments, or HTTP responses; the only HTTP path is a one-time submit on the loopback settings page, which writes to the OS keyring. See [coach](docs/coach.md).
 
 ## Command and documentation map
 
 | Task | Command | Documentation |
 | --- | --- | --- |
-| Configure account | `mi-fitness-bridge setup` | [Compatibility](docs/compatibility.md) |
+| Configure account | `mi-fitness-bridge setup` or the web Settings page | [Compatibility](docs/compatibility.md) |
+| Configure AI (optional) | `mi-fitness-bridge coach setup` or the web Settings page | [Coach](docs/coach.md) |
 | Diagnose config/database/connectivity | `mi-fitness-bridge doctor` | [Compatibility](docs/compatibility.md) |
 | Incremental sync (no dates) | `mi-fitness-bridge sync` | [Sync section](#4-first-sync-and-export) |
 | Sync a type/date range | `mi-fitness-bridge sync --type ... --start-date ... --end-date ...` | [Sync section](#4-first-sync-and-export) |

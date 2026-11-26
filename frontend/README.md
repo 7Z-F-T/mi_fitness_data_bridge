@@ -3,8 +3,9 @@
 Local-first web dashboard for the data exported by **mi-fitness-data-bridge**.
 
 > **Unofficial and experimental.** This UI is not affiliated with, endorsed by, or
-> supported by Xiaomi. It reads the local SQLite cache; it does not contact Xiaomi
-> and it never receives a `passToken`.
+> supported by Xiaomi. It reads the local SQLite cache. The optional Settings page
+> submits credentials only to the loopback bridge API for keyring storage; stored
+> credentials are never returned to the browser.
 
 ## Pages
 
@@ -13,6 +14,7 @@ Local-first web dashboard for the data exported by **mi-fitness-data-bridge**.
 | `/` | 首页 / Home | Today's steps, active calories, sleep stages and score, heart-rate curve, 7-day steps, recent workouts with a detail drawer |
 | `/summary` | 运动总结 / Workouts | Day/week/month/year switch, KPI cards, training trend, activity mix, workout list |
 | `/goals` | 目标与教练 / Goals & coach | Local goals, deterministic training profile, AI goal suggestions, and training plans |
+| `/settings` | 设置 / Settings | Xiaomi account re-login (passToken refresh) and optional AI provider/model/key/consent configuration |
 
 The detail drawer shows per-second heart rate, pace/cadence or speed, altitude,
 and a GPS route preview. The route is plotted as an SVG path with no external map
@@ -67,9 +69,11 @@ VITE_API_BASE_URL=http://127.0.0.1:8765/api
 A browser cannot open the SQLite file directly, so the Python bridge exposes a
 local FastAPI service. Query endpoints open SQLite with `mode=ro`; the explicit
 `POST /api/sync` action uses credentials already stored in the OS keyring and
-writes the local cache. The API never accepts credentials in HTTP. It binds to
-`127.0.0.1` by default. See [`../docs/web-api.md`](../docs/web-api.md) for status
-codes, error envelopes, sync history, account selection, and security notes.
+writes the local cache. Credentials and AI keys can be submitted only through
+`POST /api/settings/*`, which requires `X-Mi-Fitness-Confirm: settings`, writes
+to the OS keyring, and never echoes them. The server refuses non-loopback bind
+addresses. See [`../docs/web-api.md`](../docs/web-api.md) for status codes, error
+envelopes, sync history, account selection, and security notes.
 
 The header **Sync** panel calls `GET /api/sync/status` to show each dataset's
 last sync time/status and starts an incremental sync by default via
@@ -89,6 +93,10 @@ Paths below are relative to `VITE_API_BASE_URL` (for example
 | `GET /workouts/{workoutId}` | `WorkoutDetail` (`workout`, `samples`, `gps`) |
 | `GET /workouts/summary?range=day\|week\|month\|year&anchor=YYYY-MM-DD` | `WorkoutSummary` (buckets, totals, type mix, workouts) |
 | `GET /goals` | Legacy `Goal[]` placeholder (currently `[]`) |
+| `GET /settings/account` | `AccountSettings` (configured flag, masked user ID, region, keyring warning) |
+| `POST /settings/account` | Validates `{userId?, passToken, region?}` (userId may be omitted when one is already stored) and stores the rotated token in the OS keyring; requires `X-Mi-Fitness-Confirm: settings` |
+| `GET /settings/coach` | `CoachSettings` (provider/model/base URL, key configured, endpoint kind, consent state) |
+| `POST /settings/coach` | Saves non-secret AI settings and an optional write-only `apiKey`; requires the settings confirmation header |
 | `GET /coach/status` | `CoachStatus` (AI/provider key/consent/schema state) |
 | `GET /coach/overview?weeks=12` | `CoachOverview` (profile, goals, plans, suggestions) |
 | `GET /coach/profile?format=local\|llm` | Local profile or minimized LLM payload preview |
@@ -121,16 +129,19 @@ Aggregation notes:
 ## Security and privacy
 
 - Keep this app local (`127.0.0.1`). Do not deploy it publicly: the cache contains
-  plaintext `user_id` and sensitive health records.
-- Never ask for or store `user_id` / `passToken` in the browser. Configure
-  credentials only through the bridge's interactive CLI:
-  `mi-fitness-bridge setup`.
-- The account dialog in this UI is informational. It links to the official Xiaomi
-  sign-in page but does not capture the login result.
+  plaintext `user_id` and sensitive health records. The bridge refuses to bind a
+  non-loopback address.
+- The Settings page accepts `user_id` / `passToken` only for an explicit submit to
+  the local API. The values stay in component memory, are cleared after success,
+  and are never written to `localStorage`, `sessionStorage`, or a URL. The API
+  stores the rotated token only in the OS keyring and never returns it.
+- The Settings page links to the official Xiaomi sign-in page but does not capture
+  the login result; you copy the cookie values yourself.
 - No telemetry, analytics, external fonts, map tiles, or third-party APIs are used by the browser. The optional coach backend may call a user-configured LLM after explicit consent; the browser never receives the key.
-- Coach AI is off by default. Configure it only in the terminal with
-  `mi-fitness-bridge coach setup`; the web page shows the minimized payload and
-  directs you there when remote consent is missing.
+- Coach AI is off by default. Configure provider, model, key, and remote consent on
+  the Settings page (or in the terminal with `mi-fitness-bridge coach setup`). The
+  web page shows the minimized payload and directs you to Settings when consent is
+  missing.
 - Goals, plans, and the training profile stay in local SQLite. The UI never
   renders `userId`, raw GPS, API keys, prompts, or model responses.
 

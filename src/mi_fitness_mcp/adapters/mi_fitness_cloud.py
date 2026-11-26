@@ -92,6 +92,30 @@ def _read_login_payload(text: str) -> dict:
     return payload
 
 
+def _login_diagnostics(payload: dict) -> str:
+    """Describe an unexpected login payload without logging any values.
+
+    Only top-level field names and a short numeric/string ``code`` are safe to
+    log. The server's ``description`` (and all credential fields) must never
+    reach logs; this helper intentionally ignores every value except ``code``.
+    """
+    keys = [
+        key
+        for key in payload
+        if isinstance(key, str) and 0 < len(key) <= 40 and key.isprintable()
+    ][:20]
+    code = payload.get("code")
+    if isinstance(code, bool):
+        code_text = "-"
+    elif isinstance(code, int) or (
+        isinstance(code, str) and 0 < len(code) <= 20 and code.isprintable()
+    ):
+        code_text = str(code)
+    else:
+        code_text = "-"
+    return f"keys={','.join(keys) or '-'} code={code_text}"
+
+
 # The login response carries a redirect `location` chosen by the server. Only
 # follow it to Xiaomi-owned HTTPS hosts (the flow ends on account.xiaomi.com);
 # anything else would be an SSRF/credential-leak vector.
@@ -249,7 +273,13 @@ class MiFitnessCloudAdapter(DataAdapter):
         required = ("passToken", "userId", "ssecurity", "location")
         missing = [key for key in required if not payload.get(key)]
         if missing:
-            # Never include server-controlled descriptions or credential values in errors.
+            # Log only field names and the numeric code; never the description,
+            # credential values, or any other server-controlled text.
+            logger.warning(
+                "Xiaomi login response is missing required fields (%s); %s",
+                ", ".join(missing),
+                _login_diagnostics(payload),
+            )
             raise MiFitnessAuthenticationError(
                 "Xiaomi login response is missing required fields "
                 f"({', '.join(missing)})"

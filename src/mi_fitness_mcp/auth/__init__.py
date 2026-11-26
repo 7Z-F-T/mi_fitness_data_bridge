@@ -43,7 +43,11 @@ def save_mi_fitness_token(user_id: str, pass_token: str) -> None:
         keyring.set_password(SERVICE_NAME, f"{ACCOUNT_NAME}_user_id", user_id)
         keyring.set_password(SERVICE_NAME, f"{ACCOUNT_NAME}_pass_token", pass_token)
     except Exception as exc:
-        logger.error("Failed to save Mi Fitness credentials: %s", exc)
+        # Log only the failure type: backend exception text is not needed and
+        # must never risk echoing credential material.
+        logger.error(
+            "Failed to save Mi Fitness credentials: %s", type(exc).__name__
+        )
         raise
 
 

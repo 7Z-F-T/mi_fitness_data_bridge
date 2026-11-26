@@ -27,17 +27,17 @@ mi-fitness-bridge coach status
 ## 前端项目（frontend/）
 
 - 技术栈：Vue 3 + TypeScript + Vite，使用 pnpm 管理依赖；命令：`cd frontend && pnpm install && pnpm build`。
-- 前端只读本地缓存或导出结果；**不得在浏览器中接收、存储或回传 passToken/user_id 凭证**。账户入口只说明 `mi-fitness-bridge setup` 并链接官方登录页，不抓取登录结果。
+- 前端只读本地缓存或导出结果。「设置」页可在本机回环 API 上显式提交 user_id/passToken 和可选 AI Key，但**不得写入 localStorage/sessionStorage/URL 或任何持久化存储**，提交成功后立即清空输入；不得自动抓取小米登录结果，不得把凭证回传到非本机地址。
 - 默认使用合成演示数据并显示“演示数据”标识；连接真实数据需本地 API（查询只读；同步和 coach 写入口均为显式 POST，分别要求 `X-Mi-Fitness-Confirm: sync|coach`；仅监听 `127.0.0.1`），禁止公网部署，且不得引入遥测或第三方分析。
 
 ## 本地 Web API（src/mi_fitness_mcp/web/）
 
-- API 只用于本机数据看板：默认 `127.0.0.1:8765`。查询接口仅 GET；同步入口为 `POST /api/sync`，必须带 `X-Mi-Fitness-Confirm: sync`；可选 coach 写入口为 `POST /api/coach/*`，必须带 `X-Mi-Fitness-Confirm: coach`；PUT/PATCH/DELETE 一律 405，OPTIONS 仅用于本地 CORS 预检。禁止公网部署、托管代理或多用户服务。
-- 查询服务必须以 `Database(..., read_only=True)` / `mode=ro` 打开，不得调用写方法或修改缓存。显式同步动作可以创建可写 `Database` 并调用 `SyncService`；coach 的 `POST` 动作使用短生命周期可写 `Database`，只写 coach 目标/计划/AI 元数据表。两者都必须使用钥匙串中已有的凭证，不得在 HTTP 请求/响应/日志中接收或回显 passToken、user_id 或 API key。
+- API 只用于本机数据看板：只允许监听回环地址（`127.0.0.1`、`localhost`、`::1`），非回环地址直接拒绝启动；默认 `127.0.0.1:8765`。查询接口仅 GET；同步入口为 `POST /api/sync`，必须带 `X-Mi-Fitness-Confirm: sync`；账户/AI 设置为 `POST /api/settings/*`，必须带 `X-Mi-Fitness-Confirm: settings`；可选 coach 写入口为 `POST /api/coach/*`，必须带 `X-Mi-Fitness-Confirm: coach`；PUT/PATCH/DELETE 一律 405，OPTIONS 仅用于本地 CORS 预检。禁止公网部署、托管代理或多用户服务。
+- 查询服务必须以 `Database(..., read_only=True)` / `mode=ro` 打开，不得调用写方法或修改缓存。显式同步动作可以创建可写 `Database` 并调用 `SyncService`；coach 的 `POST` 动作使用短生命周期可写 `Database`，只写 coach 目标/计划/AI 元数据表。同步与 coach 写操作必须使用钥匙串中已有的凭证。设置接口是唯一的凭证入口：只接受 JSON 请求体，在回环地址上验证后写入系统钥匙串，**不得在响应、日志或 `config.json` 中回显/保存 passToken、完整 user_id 或 API key**；错误信息不得包含上游原文或提交值。
 - 异常类型集中在 `web/exceptions.py`；所有错误返回统一 JSON 信封（`code`/`message`/`requestId`/`details`）并使用标准 HTTP 状态码；不要向客户端泄露 SQL、路径或凭证。
 - 同步历史写入 `sync_runs`（分类、开始/结束、状态、计数、来源、error_code）；不得写入异常原文、解密数据或健康数值。
 - 响应字段使用 Pydantic camelCase alias，与 `frontend/src/api/types.ts` 对齐；新增/修改字段时同步前端类型、`docs/web-api.md` 和测试。
-- API 测试一律使用临时 SQLite + 合成记录（`tests/test_web_api.py`），不得读取真实数据库或发出真实网络请求；同步流程用 fake coordinator/monkeypatch 验证，禁止触发真实小米同步。
+- API 测试一律使用临时 SQLite + 合成记录（`tests/test_web_api.py`），不得读取真实数据库或发出真实网络请求；同步流程用 fake coordinator/monkeypatch 验证，禁止触发真实小米同步。设置接口测试（`tests/test_web_settings.py`）必须注入 fake adapter 并 monkeypatch 钥匙串/config 读写，不得读写真实钥匙串、`config.json` 或小米端点。
 
 ## 既有工作规则（原文保留）
 
@@ -58,21 +58,21 @@ mi-fitness-bridge coach status
 - 只允许改动本仓库；**严禁读取、复制、传输任何真实凭证与健康数据**：passToken、SQLite 库、导出文件、日志均不得入库、不得进报告、不得上传到任何第三方（.gitignore 已覆盖 `.env*`、`*.db`、`exports/`、`logs/` 等，不得绕过）。
 - 适配器（`adapters/mi_fitness_cloud.py`）只访问用户本人有权访问的账号；任何测试/调试一律用合成数据（`examples/synthetic_demo.py`）或 respx mock，不得对真实小米端点发起探测性请求。
 - 保持非官方/实验性定位声明与上游 MIT 归属（THIRD_PARTY_NOTICES.md），不得在 README/文档中弱化这些声明。
-- `setup` 只走交互式（getpass 不回显）；`--user-id` / `--pass-token` 命令行旗标已于 2026-08-17 移除（会进 shell 历史），不得在文档/脚本中重新引入。
+- `setup` 只走交互式（getpass 不回显）；`--user-id` / `--pass-token` 命令行旗标已于 2026-08-17 移除（会进 shell 历史），不得在文档/脚本中重新引入。2026-11-26 起新增本地 Web「设置」页作为交互式替代入口：仅回环监听、必须带确认头、凭证只写钥匙串且不回显；命令行旗标仍禁止。
 
 ## 可选 coach 扩展规则
 
-- LLM API key 只允许通过交互式 `mi-fitness-bridge coach setup` 写入系统钥匙串；不得进入 `config.json`、命令行参数、MCP 参数、HTTP 请求/响应、环境变量或日志。
-- 远程 LLM 端点必须有 `coach setup` 记录的同意；localhost/Ollama 视为本地端点。每次 AI 调用仍需显式用户动作（CLI flag / Web 按钮 / MCP `consent=true`），不得后台自动调用。
+- LLM API key 只允许通过交互式 `mi-fitness-bridge coach setup` 或本地 Web「设置」页写入系统钥匙串；不得进入 `config.json`、命令行参数、MCP 参数、环境变量、日志或 HTTP 响应。唯一的 HTTP 请求体入口是回环地址上的 `POST /api/settings/coach`，且必须带 `X-Mi-Fitness-Confirm: settings`。
+- 远程 LLM 端点必须有 `coach setup` 或本地 Web「设置」页记录的同意；localhost/Ollama 视为本地端点。每次 AI 调用仍需显式用户动作（CLI flag / Web 按钮 / MCP `consent=true`），不得后台自动调用。
 - 发送给 LLM 的 payload 只能是 `coach/profile.py` 的最小化周聚合；不得包含 `user_id`、`device_id`、GPS、原始样本、workout/sleep ID、精确日期或备注。发送前可用 `coach profile --llm-payload` 预览。
 - AI 运行表只记录 provider/model/token/状态/延迟/错误码；禁止记录 prompt、response、异常原文或密钥。测试必须用 fake provider/respx，不得调用真实模型。
 - coach 不提供医疗诊断、治疗、药物、饮食处方、热量缺口或极端减重建议；计划必须经过 `PlanValidator`，失败时回退本地模板。
 
 ## 升级建议有效性 / 采纳规则（本仓定制）
 
-1. 凡涉及凭证处理、隐私数据流、MCP 工具暴露面的建议：默认从严，凡扩大凭证/数据暴露面的（如托管代理、共享 token、公网部署）一律**记录不做**（SECURITY.md 已明确超出安全模型）。
+1. 凡涉及凭证处理、隐私数据流、MCP 工具暴露面的建议：默认从严，凡扩大凭证/数据暴露面的（如托管代理、共享 token、公网部署、非回环 Web 监听）一律**记录不做**（SECURITY.md 已明确超出安全模型）。本地回环设置页是已批准的唯一例外，必须保持确认头、钥匙串存储、不回显和回环监听四项约束。
 2. 适配器协议变更（登录、加密、分页）：必须用 respx mock 补测试，禁止以真实账号请求作为验证手段。
-3. 任何引入遥测/上报/联网分析的建议：默认**记录不做**（local-first 定位）。唯一例外是可选 coach 扩展中由用户显式配置、显式触发并已记录远程同意的 LLM 调用；它只能发送最小化周聚合，不得自动后台运行，不得记录 prompt/response，也不得把 API key 放入 config/argv/MCP/HTTP/env。
+3. 任何引入遥测/上报/联网分析的建议：默认**记录不做**（local-first 定位）。唯一例外是可选 coach 扩展中由用户显式配置、显式触发并已记录远程同意的 LLM 调用；它只能发送最小化周聚合，不得自动后台运行，不得记录 prompt/response，也不得把 API key 放入 config/argv/MCP/HTTP 响应/env。API key 只允许在回环设置页的 POST 请求体中提交一次并写入钥匙串。
 4. 上游 API 变动导致的修复：属"立即做"（工具会实际失效），修复后同步 README 的实验性声明和 KNOWN_REGIONS。
 5. 导出格式/查询能力增强：有效即可排期做，但导出内容不得包含 passToken 等凭证字段。
 

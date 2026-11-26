@@ -35,6 +35,8 @@ mi-fitness-bridge coach setup
 
 重新运行 `coach setup` 会更新配置并保留其他已有设置。`mi-fitness-bridge setup --with-coach` 也可在小米配置完成后进入 coach 配置。
 
+也可以启动本地 Web 看板后，在「设置」页配置同样的供应商、模型、Base URL、语言、周数、API Key 和远程同意。Web 写操作使用 `POST /api/settings/coach`，必须带 `X-Mi-Fitness-Confirm: settings`；API Key 只写入系统钥匙串，响应中不会回显，浏览器也不会持久化它。
+
 ## 3. CLI
 
 ```bash
@@ -99,7 +101,7 @@ mi-fitness-bridge coach plan --goal <goal_id> --generate --llm --activate
 mi-fitness-bridge coach profile --llm-payload
 ```
 
-Web 端会在 AI 操作前展示同一份最小化 payload。远程端点没有记录同意时，Web 会提示先运行 `coach setup`。
+Web 端会在 AI 操作前展示同一份最小化 payload。远程端点没有记录同意时，Web 会提示到「设置」页配置并勾选同意；也可以继续使用 `coach setup`。
 
 ## 6. 计划生成与校验
 
@@ -154,13 +156,13 @@ AI 工具标记为 `openWorldHint=true`；只读工具标记 `readOnlyHint=true`
 | POST | `/api/coach/plans/{plan_id}/activate` |
 | POST | `/api/coach/plans/{plan_id}/archive` |
 
-旧的 `/api/goals` 仍返回空列表，作为兼容占位；新页面使用 `/api/coach/*`。API 只监听本机，不接收 `passToken`、`user_id` 或 API key。浏览器不会拿到 key。
+旧的 `/api/goals` 仍返回空列表，作为兼容占位；新页面使用 `/api/coach/*`。API 只监听回环地址。`/api/coach/*` 不接收 `passToken`、`user_id` 或 API key；AI 配置改由 `GET/POST /api/settings/coach` 处理，Key 只写入系统钥匙串且不会在响应中回显。设置接口详见 [web-api.md](web-api.md#设置-api)。
 
 ## 9. 安全与故障排查
 
 - `coach status` 显示 provider/model/key 是否配置/远程同意/表是否初始化/最近 AI 运行元数据，不调用 LLM。
 - `409 COACH_NOT_INITIALIZED`：先运行一次 coach 命令（如 `coach status` 或 `coach profile`）创建 coach 表。
-- `409 LLM_CONSENT_REQUIRED`：运行 `coach setup` 重新记录远程同意，或改用本地 Ollama 端点。
-- `409 LLM_NOT_CONFIGURED` / `COACH_EXTRA_MISSING`：检查 API key 或安装 `.[coach]`。
+- `409 LLM_CONSENT_REQUIRED`：到 Web「设置」页勾选远程同意，或运行 `coach setup` 重新记录；也可改用本地 Ollama 端点。
+- `409 LLM_NOT_CONFIGURED` / `COACH_EXTRA_MISSING`：到 Web「设置」页检查 API Key，或安装 `.[coach]`。小米 token 过期时同样可在「设置」页重新登录。
 - `504 LLM_TIMEOUT` / `502 LLM_UNAVAILABLE`：网络或供应商问题；可加 `--fallback` 使用本地模板。
 - 任何 AI 输出都只是运动参考；出现胸痛、异常气短、眩晕、心悸或明显不适时应停止并寻求医疗评估。

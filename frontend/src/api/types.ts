@@ -58,6 +58,62 @@ export interface SyncStartResponse {
   message: string
 }
 
+export interface AccountSettings {
+  configured: boolean
+  userIdMasked: string | null
+  region: string
+  mode: 'mi_fitness_cloud' | 'not_configured'
+  keyringWarning: string | null
+  message?: string | null
+}
+
+export interface AccountLoginPayload {
+  userId?: string | null
+  passToken: string
+  region?: string | null
+}
+
+export interface CoachSettings {
+  enabled: boolean
+  provider: 'anthropic' | 'openai_compatible'
+  model: string
+  baseUrl: string | null
+  language: 'zh-CN' | 'en'
+  profileWeeks: number
+  defaultPlanWeeks: number
+  allowDeterministicFallback: boolean
+  keyConfigured: boolean
+  endpointKind: 'local' | 'remote'
+  consentRequired: boolean
+  consentSatisfied: boolean
+  remoteConsentAt: string | null
+  remoteConsentHost: string | null
+  anthropicExtraAvailable: boolean
+  keyringWarning: string | null
+  message?: string | null
+}
+
+export interface CoachSettingsPayload {
+  enabled: boolean
+  provider: 'anthropic' | 'openai_compatible'
+  model: string
+  baseUrl?: string | null
+  language: 'zh-CN' | 'en'
+  profileWeeks: number
+  defaultPlanWeeks: number
+  allowDeterministicFallback: boolean
+  apiKey?: string | null
+  consent: boolean
+  clearApiKey?: boolean
+}
+
+export interface SettingsApi {
+  getAccount(): Promise<AccountSettings>
+  loginAccount(payload: AccountLoginPayload): Promise<AccountSettings>
+  getCoach(): Promise<CoachSettings>
+  updateCoach(payload: CoachSettingsPayload): Promise<CoachSettings>
+}
+
 export interface DailyActivity {
   date: string
   steps: number

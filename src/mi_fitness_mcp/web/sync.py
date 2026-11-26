@@ -138,10 +138,18 @@ class SyncCoordinator:
                 # Do not persist the provider's raw error (it may contain URLs).
                 logger.warning("Web sync connect failed: %s", adapter.last_error)
                 self._state = "error"
-                self._last_error_code = "ADAPTER_CONNECT_FAILED"
-                self._last_error_message = (
-                    "无法连接小米云，请检查网络、账户地区或重新运行 setup。"
-                )
+                if (adapter.last_error or "").startswith(
+                    "MiFitnessAuthenticationError"
+                ):
+                    self._last_error_code = "CREDENTIALS_INVALID"
+                    self._last_error_message = (
+                        "小米登录已失效，请到「设置」页重新登录并保存凭证。"
+                    )
+                else:
+                    self._last_error_code = "ADAPTER_CONNECT_FAILED"
+                    self._last_error_message = (
+                        "无法连接小米云，请检查网络，或到「设置」页更新小米凭证。"
+                    )
                 return
 
             database = Database(self.db_path)

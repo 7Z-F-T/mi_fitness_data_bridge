@@ -12,19 +12,18 @@ import {
 } from '@lucide/vue'
 import { useAppStore } from '../stores/app'
 import { isMockApi } from '../api'
-import CredentialModal from './CredentialModal.vue'
 import SyncModal from './SyncModal.vue'
 
 const { t } = useI18n()
 const appStore = useAppStore()
 const route = useRoute()
-const accountOpen = ref(false)
 const syncOpen = ref(false)
 
 const navItems = [
   { name: 'home', to: '/', labelKey: 'nav.home' },
   { name: 'summary', to: '/summary', labelKey: 'nav.summary' },
   { name: 'goals', to: '/goals', labelKey: 'nav.goals' },
+  { name: 'settings', to: '/settings', labelKey: 'nav.settings' },
 ] as const
 
 function toggleLocale() {
@@ -90,21 +89,19 @@ function toggleLocale() {
           <span class="sync-label">{{ t('nav.sync') }}</span>
         </button>
 
-        <button
-          type="button"
+        <RouterLink
+          to="/settings"
           class="btn account-btn"
           :title="t('nav.account')"
-          @click="accountOpen = true"
         >
           <UserRound :size="16" />
           <span class="account-label">{{ t('nav.account') }}</span>
-        </button>
+        </RouterLink>
       </div>
     </div>
   </header>
 
   <SyncModal :open="syncOpen" @close="syncOpen = false" />
-  <CredentialModal :open="accountOpen" @close="accountOpen = false" />
 </template>
 
 <style scoped>

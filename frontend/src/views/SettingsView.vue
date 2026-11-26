@@ -1,0 +1,809 @@
+<script setup lang="ts">
+import { computed, onMounted, reactive, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+import {
+  ExternalLink,
+  KeyRound,
+  LogIn,
+  Save,
+  ShieldCheck,
+  Sparkles,
+} from '@lucide/vue'
+import { isMockApi, settingsApi } from '../api'
+import { ApiRequestError } from '../api/http'
+import type { AccountSettings, CoachSettings } from '../api/types'
+
+const { t } = useI18n()
+
+const xiaomiLoginUrl =
+  'https://account.xiaomi.com/fe/service/login/qrcode?_locale=zh_CN'
+
+const account = ref<AccountSettings | null>(null)
+const coach = ref<CoachSettings | null>(null)
+const loading = ref(true)
+const loadError = ref('')
+const accountBusy = ref(false)
+const coachBusy = ref(false)
+const accountMessage = ref('')
+const accountError = ref('')
+const accountErrorCode = ref<string | null>(null)
+const accountRequestId = ref<string | null>(null)
+const coachMessage = ref('')
+const coachError = ref('')
+const coachErrorCode = ref<string | null>(null)
+const coachRequestId = ref<string | null>(null)
+
+const accountForm = reactive({
+  userId: '',
+  passToken: '',
+  region: '',
+})
+
+const coachForm = reactive<{
+  enabled: boolean
+  provider: 'anthropic' | 'openai_compatible'
+  model: string
+  baseUrl: string
+  language: 'zh-CN' | 'en'
+  profileWeeks: number
+  defaultPlanWeeks: number
+  allowDeterministicFallback: boolean
+  apiKey: string
+  consent: boolean
+  clearApiKey: boolean
+}>({
+  enabled: false,
+  provider: 'anthropic',
+  model: 'claude-opus-5-5',
+  baseUrl: '',
+  language: 'zh-CN',
+  profileWeeks: 8,
+  defaultPlanWeeks: 8,
+  allowDeterministicFallback: true,
+  apiKey: '',
+  consent: false,
+  clearApiKey: false,
+})
+
+const formEndpointKind = computed<'local' | 'remote'>(() => {
+  if (coachForm.provider === 'anthropic') return 'remote'
+  const value = coachForm.baseUrl.trim()
+  if (!value) return 'remote'
+  try {
+    const host = new URL(value).hostname.toLowerCase()
+    if (host === 'localhost' || host.endsWith('.localhost')) return 'local'
+    if (host === '::1' || host === '[::1]' || host.startsWith('127.')) {
+      return 'local'
+    }
+    return 'remote'
+  } catch {
+    return 'remote'
+  }
+})
+
+const accountSubmitDisabled = computed(
+  () =>
+    isMockApi ||
+    accountBusy.value ||
+    !(accountForm.userId.trim() || account.value?.userIdMasked) ||
+    !accountForm.passToken.trim(),
+)
+
+const coachSubmitDisabled = computed(
+  () => isMockApi || coachBusy.value || !coachForm.model.trim(),
+)
+
+function applyCoach(value: CoachSettings) {
+  coachForm.enabled = value.enabled
+  coachForm.provider = value.provider
+  coachForm.model = value.model
+  coachForm.baseUrl = value.baseUrl ?? ''
+  coachForm.language = value.language
+  coachForm.profileWeeks = value.profileWeeks
+  coachForm.defaultPlanWeeks = value.defaultPlanWeeks
+  coachForm.allowDeterministicFallback = value.allowDeterministicFallback
+  coachForm.apiKey = ''
+  coachForm.consent = false
+  coachForm.clearApiKey = false
+}
+
+function errorText(cause: unknown, fallback: string): string {
+  return cause instanceof Error ? cause.message : fallback
+}
+
+/**
+ * Cookie values are easy to copy with quotes, a `name=` prefix, a trailing
+ * semicolon or a line break. Tokens never contain whitespace, so normalizing
+ * here turns a common paste mistake into a useful login attempt instead of a
+ * 401/422.
+ */
+function normalizeCookieValue(value: string, name: 'userId' | 'passToken'): string {
+  let result = value.trim()
+  if (
+    (result.startsWith('"') && result.endsWith('"')) ||
+    (result.startsWith("'") && result.endsWith("'"))
+  ) {
+    result = result.slice(1, -1).trim()
+  }
+  result = result.replace(new RegExp(`^${name}\\s*=\\s*`, 'i'), '')
+  result = result.replace(/;.*$/, '')
+  return result.replace(/\s+/g, '')
+}
+
+function setApiError(
+  cause: unknown,
+  fallback: string,
+  codeRef: { value: string | null },
+  requestRef: { value: string | null },
+): string {
+  if (cause instanceof ApiRequestError) {
+    codeRef.value = cause.code ?? null
+    requestRef.value = cause.requestId ?? null
+  } else {
+    codeRef.value = null
+    requestRef.value = null
+  }
+  return errorText(cause, fallback)
+}
+
+async function refresh() {
+  loading.value = true
+  loadError.value = ''
+  try {
+    const [accountValue, coachValue] = await Promise.all([
+      settingsApi.getAccount(),
+      settingsApi.getCoach(),
+    ])
+    account.value = accountValue
+    coach.value = coachValue
+    accountForm.region = accountValue.region
+    applyCoach(coachValue)
+  } catch (cause) {
+    loadError.value = errorText(cause, t('settings.loadFailed'))
+  } finally {
+    loading.value = false
+  }
+}
+
+onMounted(refresh)
+
+async function saveAccount() {
+  if (accountSubmitDisabled.value) return
+  accountBusy.value = true
+  accountMessage.value = ''
+  accountError.value = ''
+  accountErrorCode.value = null
+  accountRequestId.value = null
+  try {
+    const result = await settingsApi.loginAccount({
+      userId: normalizeCookieValue(accountForm.userId, 'userId') || null,
+      passToken: normalizeCookieValue(accountForm.passToken, 'passToken'),
+      region: accountForm.region.trim().toLowerCase() || null,
+    })
+    account.value = result
+    accountForm.userId = ''
+    accountForm.passToken = ''
+    accountForm.region = result.region
+    accountMessage.value = t('settings.accountSaved')
+  } catch (cause) {
+    accountError.value = setApiError(
+      cause,
+      t('settings.accountFailed'),
+      accountErrorCode,
+      accountRequestId,
+    )
+  } finally {
+    accountBusy.value = false
+  }
+}
+
+async function saveCoach() {
+  if (coachSubmitDisabled.value) return
+  coachBusy.value = true
+  coachMessage.value = ''
+  coachError.value = ''
+  coachErrorCode.value = null
+  coachRequestId.value = null
+  try {
+    const result = await settingsApi.updateCoach({
+      enabled: coachForm.enabled,
+      provider: coachForm.provider,
+      model: coachForm.model.trim(),
+      baseUrl:
+        coachForm.provider === 'openai_compatible'
+          ? coachForm.baseUrl.trim() || null
+          : null,
+      language: coachForm.language,
+      profileWeeks: Number(coachForm.profileWeeks) || 8,
+      defaultPlanWeeks: Number(coachForm.defaultPlanWeeks) || 8,
+      allowDeterministicFallback: coachForm.allowDeterministicFallback,
+      apiKey: coachForm.apiKey.trim() || null,
+      consent: coachForm.consent,
+      clearApiKey: coachForm.clearApiKey,
+    })
+    coach.value = result
+    applyCoach(result)
+    coachMessage.value = t('settings.saved')
+  } catch (cause) {
+    coachError.value = setApiError(
+      cause,
+      t('settings.saveFailed'),
+      coachErrorCode,
+      coachRequestId,
+    )
+  } finally {
+    coachBusy.value = false
+  }
+}
+</script>
+
+<template>
+  <section class="page-heading">
+    <div>
+      <p class="eyebrow">{{ t('nav.settings') }}</p>
+      <h1>{{ t('settings.title') }}</h1>
+      <p>{{ t('settings.subtitle') }}</p>
+    </div>
+    <span v-if="isMockApi" class="badge demo-badge">{{ t('settings.demo') }}</span>
+  </section>
+
+  <div v-if="isMockApi" class="settings-notice">
+    {{ t('settings.demoNotice') }}
+  </div>
+
+  <p v-if="loading" class="local-note">{{ t('common.loading') }}</p>
+  <p v-else-if="loadError" class="local-note error-text">{{ loadError }}</p>
+
+  <template v-else>
+    <section class="settings-card card">
+      <div class="settings-head">
+        <span class="settings-icon"><ShieldCheck :size="20" /></span>
+        <div>
+          <h2>{{ t('settings.accountTitle') }}</h2>
+          <p class="muted">{{ t('settings.accountIntro') }}</p>
+        </div>
+        <span class="badge" :class="{ 'badge-ok': account?.configured }">
+          {{
+            account?.configured
+              ? t('settings.accountConfigured')
+              : t('settings.accountMissing')
+          }}
+        </span>
+      </div>
+
+      <dl class="status-grid">
+        <div>
+          <dt>{{ t('settings.accountUser') }}</dt>
+          <dd>{{ account?.userIdMasked ?? '—' }}</dd>
+        </div>
+        <div>
+          <dt>{{ t('settings.accountRegion') }}</dt>
+          <dd>{{ account?.region ?? '—' }}</dd>
+        </div>
+        <div>
+          <dt>{{ t('settings.accountMode') }}</dt>
+          <dd>{{ account?.mode ?? '—' }}</dd>
+        </div>
+      </dl>
+
+      <p v-if="account?.keyringWarning" class="local-note error-text">
+        {{ account.keyringWarning }}
+      </p>
+
+      <form class="settings-form" @submit.prevent="saveAccount">
+        <label>
+          {{ t('settings.userId') }}
+          <input
+            v-model="accountForm.userId"
+            autocomplete="off"
+            spellcheck="false"
+            maxlength="128"
+            :placeholder="
+              account?.userIdMasked
+                ? t('settings.userIdKeep')
+                : t('settings.userIdPlaceholder')
+            "
+          />
+        </label>
+        <label>
+          {{ t('settings.passToken') }}
+          <input
+            v-model="accountForm.passToken"
+            type="password"
+            autocomplete="off"
+            spellcheck="false"
+            maxlength="4096"
+            required
+          />
+        </label>
+        <label>
+          {{ t('settings.region') }}
+          <input v-model="accountForm.region" maxlength="16" placeholder="cn" />
+        </label>
+        <div class="form-actions">
+          <button
+            class="primary-button"
+            type="submit"
+            :disabled="accountSubmitDisabled"
+          >
+            <LogIn :size="15" />
+            {{ accountBusy ? t('settings.loggingIn') : t('settings.login') }}
+          </button>
+          <a
+            class="ghost-button"
+            :href="xiaomiLoginUrl"
+            target="_blank"
+            rel="noreferrer"
+          >
+            <ExternalLink :size="14" />
+            {{ t('settings.openXiaomi') }}
+          </a>
+        </div>
+      </form>
+
+      <p class="local-note">{{ t('settings.howTo') }}</p>
+      <p v-if="accountMessage" class="local-note success-text">
+        {{ accountMessage }}
+      </p>
+      <p v-if="accountError" class="local-note error-text">{{ accountError }}</p>
+      <p v-if="accountErrorCode" class="local-note error-meta">
+        <code>{{ accountErrorCode }}</code>
+        <span v-if="accountRequestId">
+          · requestId {{ accountRequestId }}
+        </span>
+      </p>
+      <ul v-if="accountErrorCode === 'ACCOUNT_LOGIN_FAILED'" class="error-hints">
+        <li>{{ t('settings.accountHint1') }}</li>
+        <li>{{ t('settings.accountHint2') }}</li>
+        <li>{{ t('settings.accountHint3') }}</li>
+      </ul>
+    </section>
+
+    <section class="settings-card card">
+      <div class="settings-head">
+        <span class="settings-icon"><Sparkles :size="20" /></span>
+        <div>
+          <h2>{{ t('settings.coachTitle') }}</h2>
+          <p class="muted">{{ t('settings.coachIntro') }}</p>
+        </div>
+        <span class="badge" :class="{ 'badge-ok': coach?.enabled }">
+          {{ coach?.enabled ? t('settings.coachOn') : t('settings.coachOff') }}
+        </span>
+      </div>
+
+      <div class="status-chips">
+        <span class="badge" :class="{ 'badge-ok': coach?.keyConfigured }">
+          <KeyRound :size="13" />
+          {{
+            coach?.keyConfigured
+              ? t('settings.keyConfigured')
+              : t('settings.keyMissing')
+          }}
+        </span>
+        <span class="badge">
+          {{ coach?.endpointKind === 'local' ? 'local' : 'remote' }}
+        </span>
+        <span class="badge" :class="{ 'badge-ok': coach?.consentSatisfied }">
+          {{
+            coach?.consentSatisfied
+              ? t('settings.consentRecorded')
+              : t('settings.consentMissing')
+          }}
+        </span>
+      </div>
+
+      <form class="settings-form" @submit.prevent="saveCoach">
+        <label class="checkbox-row checkbox-full">
+          <input v-model="coachForm.enabled" type="checkbox" />
+          <span>{{ t('settings.coachEnabled') }}</span>
+        </label>
+
+        <label>
+          {{ t('settings.provider') }}
+          <select v-model="coachForm.provider">
+            <option value="anthropic">anthropic</option>
+            <option value="openai_compatible">openai_compatible</option>
+          </select>
+        </label>
+        <label>
+          {{ t('settings.model') }}
+          <input v-model="coachForm.model" maxlength="200" required />
+        </label>
+        <label v-if="coachForm.provider === 'openai_compatible'" class="span-2">
+          {{ t('settings.baseUrl') }}
+          <input
+            v-model="coachForm.baseUrl"
+            placeholder="https://api.example.com/v1 或 http://127.0.0.1:11434/v1"
+            maxlength="500"
+          />
+        </label>
+        <label class="span-2">
+          {{ t('settings.apiKey') }}
+          <input
+            v-model="coachForm.apiKey"
+            type="password"
+            autocomplete="off"
+            spellcheck="false"
+            maxlength="4096"
+            :placeholder="
+              coach?.keyConfigured
+                ? t('settings.apiKeyKeep')
+                : t('settings.apiKeyPlaceholder')
+            "
+          />
+        </label>
+        <label class="checkbox-row checkbox-full">
+          <input
+            v-model="coachForm.clearApiKey"
+            type="checkbox"
+            :disabled="!coach?.keyConfigured"
+          />
+          <span>{{ t('settings.clearKey') }}</span>
+        </label>
+
+        <label>
+          {{ t('settings.language') }}
+          <select v-model="coachForm.language">
+            <option value="zh-CN">中文</option>
+            <option value="en">English</option>
+          </select>
+        </label>
+        <label>
+          {{ t('settings.profileWeeks') }}
+          <input
+            v-model.number="coachForm.profileWeeks"
+            type="number"
+            min="4"
+            max="52"
+          />
+        </label>
+        <label>
+          {{ t('settings.planWeeks') }}
+          <input
+            v-model.number="coachForm.defaultPlanWeeks"
+            type="number"
+            min="4"
+            max="24"
+          />
+        </label>
+        <label class="checkbox-row checkbox-full">
+          <input v-model="coachForm.allowDeterministicFallback" type="checkbox" />
+          <span>{{ t('settings.fallback') }}</span>
+        </label>
+
+        <label
+          v-if="coachForm.enabled && formEndpointKind === 'remote'"
+          class="checkbox-row checkbox-full consent-row"
+        >
+          <input v-model="coachForm.consent" type="checkbox" />
+          <span>{{ t('settings.consent') }}</span>
+        </label>
+        <p
+          v-if="coachForm.enabled && formEndpointKind === 'remote'"
+          class="local-note span-2"
+        >
+          {{ t('settings.consentHint') }}
+        </p>
+        <p
+          v-else-if="coachForm.enabled && formEndpointKind === 'local'"
+          class="local-note span-2"
+        >
+          {{ t('settings.localHint') }}
+        </p>
+
+        <p
+          v-if="coachForm.provider === 'anthropic' && coach && !coach.anthropicExtraAvailable"
+          class="local-note error-text span-2"
+        >
+          {{ t('settings.anthropicMissing') }}
+        </p>
+
+        <div class="form-actions span-2">
+          <button
+            class="primary-button"
+            type="submit"
+            :disabled="coachSubmitDisabled"
+          >
+            <Save :size="15" />
+            {{ coachBusy ? t('settings.saving') : t('settings.save') }}
+          </button>
+          <span class="local-note">{{ t('settings.keyringNote') }}</span>
+        </div>
+      </form>
+
+      <p v-if="coachMessage" class="local-note success-text">
+        {{ coachMessage }}
+      </p>
+      <p v-if="coachError" class="local-note error-text">{{ coachError }}</p>
+      <p v-if="coachErrorCode" class="local-note error-meta">
+        <code>{{ coachErrorCode }}</code>
+        <span v-if="coachRequestId">
+          · requestId {{ coachRequestId }}
+        </span>
+      </p>
+    </section>
+  </template>
+</template>
+
+<style scoped>
+.page-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 22px;
+}
+
+.page-heading h1 {
+  margin-top: 4px;
+  font-size: 1.5rem;
+  letter-spacing: -0.02em;
+}
+
+.page-heading p {
+  margin-top: 6px;
+  color: var(--text-muted);
+  font-size: 0.88rem;
+}
+
+.eyebrow {
+  color: var(--text-faint);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.demo-badge {
+  border-color: transparent;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.settings-notice {
+  margin-bottom: 18px;
+  padding: 11px 13px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
+.settings-card {
+  margin-bottom: 22px;
+  padding: 22px;
+}
+
+.settings-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 13px;
+}
+
+.settings-head h2 {
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.settings-head .badge {
+  margin-left: auto;
+  flex: 0 0 auto;
+}
+
+.settings-icon {
+  display: inline-flex;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.muted {
+  margin-top: 4px;
+  color: var(--text-muted);
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
+.status-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+  margin: 18px 0;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+.status-grid dt {
+  color: var(--text-faint);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.status-grid dd {
+  margin-top: 3px;
+  font-size: 0.84rem;
+  font-weight: 600;
+  word-break: break-all;
+}
+
+.status-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 18px 0;
+}
+
+.status-chips .badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.badge-ok {
+  border-color: transparent;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.settings-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 18px;
+}
+
+.settings-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.settings-form input,
+.settings-form select {
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 10px;
+  border: 1px solid var(--border, rgba(148, 163, 184, 0.35));
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-weight: 400;
+}
+
+.settings-form input:focus,
+.settings-form select:focus {
+  outline: 2px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  outline-offset: 1px;
+}
+
+.span-2 {
+  grid-column: span 2;
+}
+
+.checkbox-row {
+  flex-direction: row !important;
+  align-items: center;
+  gap: 8px !important;
+}
+
+.checkbox-row input {
+  width: auto;
+  min-height: 0;
+  margin: 0;
+}
+
+.checkbox-full {
+  grid-column: span 2;
+}
+
+.consent-row {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+}
+
+.form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.form-actions .local-note {
+  margin: 0;
+  flex: 1 1 240px;
+}
+
+.primary-button,
+.ghost-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 38px;
+  padding: 8px 14px;
+  border-radius: 8px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.primary-button {
+  border: 1px solid transparent;
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.primary-button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.ghost-button {
+  border: 1px solid var(--border, rgba(148, 163, 184, 0.35));
+  background: transparent;
+  color: var(--text);
+}
+
+.local-note {
+  margin-top: 12px;
+  color: var(--text-faint);
+  font-size: 0.78rem;
+  line-height: 1.5;
+}
+
+.success-text {
+  color: var(--accent-strong);
+}
+
+.error-text {
+  color: var(--danger, #dc2626);
+}
+
+.error-meta code {
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: var(--surface-3);
+  color: var(--text-muted);
+  font-size: 0.74rem;
+}
+
+.error-hints {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  line-height: 1.55;
+}
+
+.error-hints li + li {
+  margin-top: 4px;
+}
+
+@media (max-width: 720px) {
+  .settings-form {
+    grid-template-columns: 1fr;
+  }
+
+  .span-2,
+  .checkbox-full {
+    grid-column: span 1;
+  }
+}
+</style>

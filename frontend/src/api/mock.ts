@@ -15,6 +15,7 @@ import {
   type GpsPoint,
   type HeartRateSample,
   type HomeSummary,
+  type SettingsApi,
   type SleepSession,
   type SleepStage,
   type SummaryRange,
@@ -818,5 +819,49 @@ export const mockCoachApi: CoachApi = {
       archivedAt: dayjs().toISOString(),
     }
     return delay(mockCoachPlan)
+  },
+}
+
+export const mockSettingsApi: SettingsApi = {
+  getAccount() {
+    return delay({
+      configured: false,
+      userIdMasked: null,
+      region: 'cn',
+      mode: 'not_configured' as const,
+      keyringWarning: null,
+      message: null,
+    })
+  },
+  loginAccount() {
+    return Promise.reject(
+      new Error('演示数据模式不支持保存凭证；请启动本地 API 后重试。'),
+    )
+  },
+  getCoach() {
+    return delay({
+      enabled: false,
+      provider: 'anthropic' as const,
+      model: 'claude-opus-5-5',
+      baseUrl: null,
+      language: 'zh-CN' as const,
+      profileWeeks: 12,
+      defaultPlanWeeks: 8,
+      allowDeterministicFallback: true,
+      keyConfigured: false,
+      endpointKind: 'remote' as const,
+      consentRequired: true,
+      consentSatisfied: false,
+      remoteConsentAt: null,
+      remoteConsentHost: null,
+      anthropicExtraAvailable: false,
+      keyringWarning: null,
+      message: null,
+    })
+  },
+  updateCoach() {
+    return Promise.reject(
+      new Error('演示数据模式不支持保存 AI 配置；请启动本地 API 后重试。'),
+    )
   },
 }

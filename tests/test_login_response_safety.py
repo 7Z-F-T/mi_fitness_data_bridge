@@ -3,6 +3,7 @@
 import asyncio
 import base64
 import json
+import logging
 import traceback
 
 import httpx
@@ -102,6 +103,22 @@ def test_server_error_description_is_not_logged(saved):
     _, error, followed = login("&&&START&&&" + json.dumps({"description": SECRET}))
     assert error is not None
     assert SECRET not in str(error)
+    assert not followed and not saved
+
+
+def test_missing_auth_fields_log_only_safe_metadata(saved, caplog):
+    body = {
+        "code": 70016,
+        "description": SECRET,
+        "location": "https://account.xiaomi.com/fe/service/login",
+    }
+    with caplog.at_level(logging.WARNING, logger=cloud.__name__):
+        _, error, followed = login("&&&START&&&" + json.dumps(body))
+    assert error is not None
+    assert "missing required fields" in caplog.text
+    assert "code=70016" in caplog.text
+    assert "description" in caplog.text
+    assert SECRET not in caplog.text
     assert not followed and not saved
 
 

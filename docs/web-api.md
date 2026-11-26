@@ -1,8 +1,8 @@
 # Local Web API
 
-仅本机的 HTTP API，为 `frontend/` 数据看板提供真实 SQLite 缓存数据。查询接口只读；显式的 `POST /api/sync` 会使用本机钥匙串中已配置的凭证同步数据并写入本地缓存。可选的 `POST /api/coach/*` 只写本地 coach 目标/计划/AI 元数据表，需要单独的确认头。
+仅本机的 HTTP API，为 `frontend/` 数据看板提供真实 SQLite 缓存数据。查询接口只读；显式的 `POST /api/sync` 会使用本机钥匙串中已配置的凭证同步数据并写入本地缓存。「设置」页的 `POST /api/settings/*` 可以重新登录小米账户并配置可选 AI：凭证/API Key 只写入系统钥匙串，不会回显。可选的 `POST /api/coach/*` 只写本地 coach 目标/计划/AI 元数据表，需要单独的确认头。
 
-> **Local-only and sensitive.** 返回内容包含健康数据。默认只监听 `127.0.0.1`，不要部署到公网，不要加托管代理或公网鉴权层。API 不需要、也不会在 HTTP 中接收 `passToken`；凭证仍只通过 `mi-fitness-bridge setup` 保存到系统钥匙串。
+> **Local-only and sensitive.** 返回内容包含健康数据。API 只允许监听回环地址（`127.0.0.1`、`localhost`、`::1`），非回环地址会拒绝启动；不要部署到公网，不要加托管代理或公网鉴权层。除设置页的显式登录外，同步和 coach 接口仍只使用钥匙串中已有凭证，不接收任何凭证字段。
 
 ## 启动
 
@@ -12,6 +12,8 @@
 pip install -e '.[web]'
 mi-fitness-bridge web --host 127.0.0.1 --port 8765
 ```
+
+`--host` 只接受回环地址；传入 `0.0.0.0` 或局域网地址会直接退出，并提示不要暴露到公网。
 
 - 数据库路径优先级：`--db` > `MI_FITNESS_DB_PATH` > 配置文件/默认路径。
 - Swagger UI：`http://127.0.0.1:8765/docs`
@@ -28,8 +30,8 @@ Web 依赖未安装。请运行：pip install -e '.[web]'
 
 | 项目 | 约定 |
 | --- | --- |
-| 方法 | 查询用 **GET**；本地同步用 **POST /api/sync**；可选 coach 写操作用 **POST /api/coach/***；PUT/PATCH/DELETE 返回 `405` |
-| 请求体 | GET 无请求体；`POST` 使用 JSON |
+| 方法 | 查询用 **GET**；本地同步用 **POST /api/sync**；账户/AI 设置用 **POST /api/settings/***；可选 coach 写操作用 **POST /api/coach/***；PUT/PATCH/DELETE 返回 `405` |
+| 请求体 | GET 无请求体；`POST` 使用 JSON；凭证/API Key 只允许出现在设置接口的 JSON 请求体中 |
 | 响应 | `application/json` |
 | 错误 | 统一 `{"error": {...}}` 信封 |
 | 请求追踪 | 响应头 `X-Request-ID`，也可由客户端传入 |
@@ -38,7 +40,7 @@ Web 依赖未安装。请运行：pip install -e '.[web]'
 | CORS | 默认允许 `127.0.0.1:5173`、`localhost:5173`、`127.0.0.1:4173`、`localhost:4173`；可用 `MI_FITNESS_WEB_CORS_ORIGINS` 覆盖 |
 
 > 浏览器 CORS 预检会使用 `OPTIONS`。
-> `POST /api/sync` 必须带 `X-Mi-Fitness-Confirm: sync`，coach 写操作必须带 `X-Mi-Fitness-Confirm: coach`；这会让浏览器先发 CORS 预检，防止任意网页通过简单表单触发本地写入。
+> `POST /api/sync` 必须带 `X-Mi-Fitness-Confirm: sync`，设置写操作必须带 `X-Mi-Fitness-Confirm: settings`，coach 写操作必须带 `X-Mi-Fitness-Confirm: coach`；这会让浏览器先发 CORS 预检，防止任意网页通过简单表单触发本地写入或提交凭证。
 
 ## 账号选择
 
@@ -177,6 +179,97 @@ MI_FITNESS_WEB_USER_ID=<数据库中的 user_id> mi-fitness-bridge web
 
 旧版兼容占位接口，固定返回 `[]`。新目标页使用 `/api/coach/*`（见下）。
 
+### 设置 API
+
+设置接口供本地前端「设置」页使用。写操作必须带 `X-Mi-Fitness-Confirm: settings`。`passToken` 和 `apiKey` 只接受 JSON 请求体，写入系统钥匙串；响应、日志和 `config.json` 都不会包含它们。浏览器只在当前表单内暂存输入，不会写入 `localStorage` 或 URL。
+
+#### `GET /api/settings/account`
+
+返回账户状态：
+
+```json
+{
+  "configured": true,
+  "userIdMasked": "******42",
+  "region": "cn",
+  "mode": "mi_fitness_cloud",
+  "keyringWarning": null,
+  "message": null
+}
+```
+
+`userIdMasked` 固定 6 个星号加末 2 位；不会返回完整 `user_id` 或 `passToken`。
+
+#### `POST /api/settings/account`
+
+```http
+X-Mi-Fitness-Confirm: settings
+Content-Type: application/json
+```
+
+```json
+{"userId": "<user_id>", "passToken": "<passToken>", "region": "cn"}
+```
+
+- `userId` 可省略：钥匙串已有账户时沿用已保存的 `user_id`，适合 token 过期后只粘贴新的 `passToken`；首次登录省略则返回 422 `ACCOUNT_USER_ID_REQUIRED`。
+- 后端用提交的凭证调用小米登录。成功后会保存**轮换后的** `passToken`（旧 token 会失效），并更新 `config.region` / `config.mode`。
+- `passToken` 每次成功登录都会轮换。请使用最近一次小米登录的 Cookie，并立即提交；不要在复制和提交之间运行 CLI `sync`/`doctor` 或另一次 Web 登录，否则提交的旧值会被小米拒绝（响应缺少 `passToken/userId/ssecurity`）。
+- 401 `ACCOUNT_LOGIN_FAILED`：凭证无效或已过期。响应不会包含上游错误文本。
+- 502 `ACCOUNT_CONNECT_FAILED`：网络无法到达小米云（或上游异常）。
+- 504 `ACCOUNT_LOGIN_TIMEOUT`：连接小米云超时。
+- 503 `KEYRING_UNAVAILABLE`：无法写入系统钥匙串，凭证未保存。
+- 422 `VALIDATION_ERROR`：字段缺失或包含空白/控制字符/分号等不允许的值；错误详情不会回显输入值。
+
+#### `GET /api/settings/coach`
+
+返回非敏感 AI 配置和状态：
+
+```json
+{
+  "enabled": false,
+  "provider": "anthropic",
+  "model": "claude-opus-5-5",
+  "baseUrl": null,
+  "language": "zh-CN",
+  "profileWeeks": 8,
+  "defaultPlanWeeks": 8,
+  "allowDeterministicFallback": true,
+  "keyConfigured": false,
+  "endpointKind": "remote",
+  "consentRequired": true,
+  "consentSatisfied": false,
+  "remoteConsentAt": null,
+  "remoteConsentHost": null,
+  "anthropicExtraAvailable": true,
+  "keyringWarning": null,
+  "message": null
+}
+```
+
+#### `POST /api/settings/coach`
+
+```json
+{
+  "enabled": true,
+  "provider": "openai_compatible",
+  "model": "llama3.1",
+  "baseUrl": "http://127.0.0.1:11434/v1",
+  "language": "zh-CN",
+  "profileWeeks": 8,
+  "defaultPlanWeeks": 8,
+  "allowDeterministicFallback": true,
+  "apiKey": "<optional; write-only>",
+  "consent": false,
+  "clearApiKey": false
+}
+```
+
+- `apiKey` 留空表示保持已保存的 Key；`clearApiKey=true` 删除当前供应商的 Key（启用 AI 时需同时关闭或提供新 Key）。
+- `endpointKind=local`（localhost / 127.0.0.0/8 / ::1）不需要远程同意，并会清除已记录的远程同意。
+- 远程端点启用 AI 时必须 `consent=true` 或已有匹配的同意记录，否则返回 409 `LLM_CONSENT_REQUIRED`。同意记录 provider/host/model 指纹；更换模型或端点后需要重新同意。
+- 启用 AI 且缺少必要 Key 时返回 422 `COACH_SETTINGS_INVALID`。
+- 保存成功只写 `config.json` 和系统钥匙串，不会调用模型。
+
 ### Coach API
 
 可选 coach 扩展提供本地目标、训练档案和训练计划：
@@ -229,7 +322,7 @@ MI_FITNESS_WEB_USER_ID=<数据库中的 user_id> mi-fitness-bridge web
 }
 ```
 
-`lastStatus` 取值：`ok`、`partial`、`error`、`running`、`cancelled`、`never`、`unknown`。旧版本数据库只有 `sync_state` 水位时，会显示 `unknown` + `source: "legacy"`。
+`lastStatus` 取值：`ok`、`partial`、`error`、`running`、`cancelled`、`never`、`unknown`。旧版本数据库只有 `sync_state` 水位时，会显示 `unknown` + `source: "legacy"`。网页同步遇到登录失效时，`lastErrorCode` 为 `CREDENTIALS_INVALID`，前端会引导到「设置」页重新登录。
 
 ### `POST /api/sync`
 
@@ -283,6 +376,7 @@ X-Mi-Fitness-Confirm: sync
 | 404 | `ROUTE_NOT_FOUND` | 接口路径不存在 |
 | 404 | `NO_DATA` | 数据库没有健康数据，或指定账号无数据 |
 | 403 | `SYNC_CONFIRMATION_REQUIRED` | `POST /api/sync` 缺少确认头 |
+| 403 | `SETTINGS_CONFIRMATION_REQUIRED` | 设置写操作缺少 `X-Mi-Fitness-Confirm: settings` |
 | 403 | `COACH_CONFIRMATION_REQUIRED` | coach 写操作缺少 `X-Mi-Fitness-Confirm: coach` |
 | 405 | `METHOD_NOT_ALLOWED` | 接口不支持该请求方法 |
 | 404 | `GOAL_NOT_FOUND` / `PLAN_NOT_FOUND` | coach 目标或计划不存在 |
@@ -293,6 +387,14 @@ X-Mi-Fitness-Confirm: sync
 | 409 | `AMBIGUOUS_USER` | 数据库包含多个账号且未设置 `MI_FITNESS_WEB_USER_ID` |
 | 409 | `SYNC_IN_PROGRESS` | 网页同步任务仍在运行 |
 | 409 | `CREDENTIALS_MISSING` | 本机钥匙串中尚未配置小米凭证 |
+| 409 | `LLM_CONSENT_REQUIRED` | 远程 AI 端点缺少同意记录 |
+| 401 | `ACCOUNT_LOGIN_FAILED` | 设置页提交的 user_id/passToken 无效或已过期 |
+| 502 | `ACCOUNT_CONNECT_FAILED` | 无法连接小米云（网络/代理问题，或上游异常） |
+| 422 | `ACCOUNT_USER_ID_REQUIRED` | 首次登录未提供 user_id，且钥匙串中没有已保存账户 |
+| 504 | `ACCOUNT_LOGIN_TIMEOUT` | 登录小米云超时 |
+| 503 | `KEYRING_UNAVAILABLE` | 无法写入操作系统钥匙串 |
+| 500 | `SETTINGS_STORAGE_ERROR` | 无法保存 `config.json` |
+| 422 | `COACH_SETTINGS_INVALID` | AI 配置不合法，或启用 AI 所需 Key 缺失 |
 | 422 | `VALIDATION_ERROR` | 日期、range、limit 等参数不合法 |
 | 422 | `INVALID_DATA_TYPES` | 同步请求包含不支持的数据类型 |
 | 500 | `QUERY_ERROR` | 读取数据库时发生非预期错误 |
@@ -353,7 +455,7 @@ pnpm dev
 
 ## 限制
 
-- 这是单用户、本机 API，没有登录/鉴权；不要暴露到公网。查询只读；`POST /api/sync` 和 `POST /api/coach/*` 是显式本机写动作，分别必须带 `X-Mi-Fitness-Confirm: sync|coach`。coach 写操作只改本地 coach 表。
+- 这是单用户、本机 API，没有登录/鉴权；只允许监听回环地址，不要暴露到公网。查询只读；`POST /api/sync`、`POST /api/settings/*` 和 `POST /api/coach/*` 是显式本机写动作，分别必须带 `X-Mi-Fitness-Confirm: sync|settings|coach`。设置写操作只改系统钥匙串和 `config.json`；coach 写操作只改本地 coach 表。
 - 旧 `/api/goals` 固定返回空列表；新目标页使用 `/api/coach/*`。
 - 某些汇总字段取决于设备和上游数据，可能为 `null`。
 - `daily_activity` 的 `activeMinutes`、`floors`、`totalKcal` 当前适配器通常不填，因此多为 `null`。

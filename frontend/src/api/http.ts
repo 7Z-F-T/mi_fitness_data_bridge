@@ -1,8 +1,11 @@
 import type {
+  AccountLoginPayload,
   CoachApi,
   CoachGeneratePlanPayload,
   CoachGoalPayload,
+  CoachSettingsPayload,
   FitnessApi,
+  SettingsApi,
   SyncStartResponse,
   SyncStatus,
 } from './types'
@@ -102,6 +105,58 @@ export function createHttpApi(baseUrl: string): FitnessApi {
           dataTypes: options.dataTypes,
           full: options.full ?? false,
         }),
+      })
+    },
+  }
+}
+
+export function createSettingsHttpApi(baseUrl: string): SettingsApi {
+  const base = baseUrl.replace(/\/+$/, '')
+
+  async function request<T>(path: string, init?: RequestInit): Promise<T> {
+    const headers = new Headers(init?.headers)
+    headers.set('Accept', 'application/json')
+    if (init?.body && !headers.has('Content-Type')) {
+      headers.set('Content-Type', 'application/json')
+    }
+    const response = await fetch(`${base}${path}`, { ...init, headers })
+    if (!response.ok) {
+      let body: ApiErrorBody | null = null
+      try {
+        body = (await response.json()) as ApiErrorBody
+      } catch {
+        // Non-JSON error responses fall back to the status text below.
+      }
+      throw new ApiRequestError(
+        response.status,
+        body?.error?.message ?? `请求失败（HTTP ${response.status}）`,
+        body?.error?.code,
+        body?.error?.requestId,
+        body?.error?.details,
+      )
+    }
+    return (await response.json()) as T
+  }
+
+  return {
+    getAccount() {
+      return request('/settings/account')
+    },
+    loginAccount(payload: AccountLoginPayload) {
+      return request('/settings/account', {
+        method: 'POST',
+        headers: { 'X-Mi-Fitness-Confirm': 'settings' },
+        body: JSON.stringify(payload),
+      })
+    },
+    getCoach() {
+      return request('/settings/coach')
+    },
+    updateCoach(payload: CoachSettingsPayload) {
+      return request('/settings/coach', {
+        method: 'POST',
+        headers: { 'X-Mi-Fitness-Confirm': 'settings' },
+        body: JSON.stringify(payload),
       })
     },
   }
