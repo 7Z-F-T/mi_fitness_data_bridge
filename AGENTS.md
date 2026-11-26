@@ -27,7 +27,7 @@ mi-fitness-bridge coach status
 ## 前端项目（frontend/）
 
 - 技术栈：Vue 3 + TypeScript + Vite，使用 pnpm 管理依赖；命令：`cd frontend && pnpm install && pnpm build`。
-- 前端只读本地缓存或导出结果。「设置」页可在本机回环 API 上显式提交 user_id/passToken 和可选 AI Key，但**不得写入 localStorage/sessionStorage/URL 或任何持久化存储**，提交成功后立即清空输入；不得自动抓取小米登录结果，不得把凭证回传到非本机地址。
+- 前端只读本地缓存或导出结果。「设置」页可在本机回环 API 上显式提交 user_id/passToken 和可选 AI Key，但**不得写入 localStorage/sessionStorage/URL 或任何持久化存储**，提交成功后立即清空输入；不得自动抓取小米登录结果，不得把凭证回传到非本机地址。整段 Cookie 解析只能在本机前端内存中完成，解析成功后立即清除原始 Cookie 串；不得把整段 Cookie 发送给 API 或第三方。
 - 默认使用合成演示数据并显示“演示数据”标识；连接真实数据需本地 API（查询只读；同步和 coach 写入口均为显式 POST，分别要求 `X-Mi-Fitness-Confirm: sync|coach`；仅监听 `127.0.0.1`），禁止公网部署，且不得引入遥测或第三方分析。
 
 ## 本地 Web API（src/mi_fitness_mcp/web/）

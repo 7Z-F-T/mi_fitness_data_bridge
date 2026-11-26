@@ -28,6 +28,9 @@ const accountMessage = ref('')
 const accountError = ref('')
 const accountErrorCode = ref<string | null>(null)
 const accountRequestId = ref<string | null>(null)
+const cookieInput = ref('')
+const cookieMessage = ref('')
+const cookieError = ref('')
 const coachMessage = ref('')
 const coachError = ref('')
 const coachErrorCode = ref<string | null>(null)
@@ -130,6 +133,95 @@ function normalizeCookieValue(value: string, name: 'userId' | 'passToken'): stri
   return result.replace(/\s+/g, '')
 }
 
+type ParsedCookie = {
+  userId: string | null
+  passToken: string | null
+}
+
+function parseCookieText(raw: string): ParsedCookie {
+  const result: ParsedCookie = { userId: null, passToken: null }
+  // Accept a Cookie header, a devtools multi-line copy, or tab-separated rows.
+  // Cookie values never contain raw newlines, so treating them as separators is
+  // safe. A leading `Cookie:` header prefix is optional.
+  const normalized = raw
+    .replace(/^\s*cookie\s*:\s*/i, '')
+    .replace(/[\r\n]+/g, ';')
+  for (const part of normalized.split(';')) {
+    const item = part.trim()
+    if (!item) continue
+    let name = ''
+    let value = ''
+    const tabbed = item.match(/^(userId|passToken)\s*\t\s*(.+)$/i)
+    if (tabbed) {
+      name = tabbed[1].trim().toLowerCase()
+      value = tabbed[2].trim()
+    } else {
+      const separator = item.indexOf('=')
+      if (separator <= 0) continue
+      name = item.slice(0, separator).trim().toLowerCase()
+      value = item.slice(separator + 1).trim()
+    }
+    if (!value) continue
+    if (
+      (value.startsWith('"') && value.endsWith('"')) ||
+      (value.startsWith("'") && value.endsWith("'"))
+    ) {
+      value = value.slice(1, -1).trim()
+    }
+    if (name === 'userid') result.userId = value
+    else if (name === 'passtoken') result.passToken = value
+  }
+  return result
+}
+
+function applyCookieText(raw: string) {
+  const parsed = parseCookieText(raw)
+  const found: string[] = []
+  const missing: string[] = []
+  if (parsed.userId) {
+    accountForm.userId = parsed.userId
+    found.push('userId')
+  } else {
+    missing.push('userId')
+  }
+  if (parsed.passToken) {
+    accountForm.passToken = parsed.passToken
+    found.push('passToken')
+  } else {
+    missing.push('passToken')
+  }
+
+  if (found.length) {
+    // Do not keep the full cookie string around once the values are extracted.
+    cookieInput.value = ''
+    cookieMessage.value = missing.length
+      ? t('settings.cookieParsedPartial', {
+          found: found.join(', '),
+          missing: missing.join(', '),
+        })
+      : t('settings.cookieParsed')
+    cookieError.value = ''
+  } else {
+    cookieMessage.value = ''
+    cookieError.value = t('settings.cookieParseFailed')
+  }
+}
+
+function parseCookieInput() {
+  if (cookieInput.value.trim()) applyCookieText(cookieInput.value)
+}
+
+function onCookiePaste(event: ClipboardEvent) {
+  const text = event.clipboardData?.getData('text') ?? ''
+  if (!text.trim()) return
+  const parsed = parseCookieText(text)
+  if (parsed.userId || parsed.passToken) {
+    // Swallow the paste so the raw cookie never lands in the textarea.
+    event.preventDefault()
+    applyCookieText(text)
+  }
+}
+
 function setApiError(
   cause: unknown,
   fallback: string,
@@ -174,6 +266,9 @@ async function saveAccount() {
   accountError.value = ''
   accountErrorCode.value = null
   accountRequestId.value = null
+  cookieInput.value = ''
+  cookieMessage.value = ''
+  cookieError.value = ''
   try {
     const result = await settingsApi.loginAccount({
       userId: normalizeCookieValue(accountForm.userId, 'userId') || null,
@@ -184,6 +279,7 @@ async function saveAccount() {
     accountForm.userId = ''
     accountForm.passToken = ''
     accountForm.region = result.region
+    cookieInput.value = ''
     accountMessage.value = t('settings.accountSaved')
   } catch (cause) {
     accountError.value = setApiError(
@@ -291,6 +387,35 @@ async function saveCoach() {
       </p>
 
       <form class="settings-form" @submit.prevent="saveAccount">
+        <div class="field span-2">
+          <label for="account-cookie">{{ t('settings.cookiePasteLabel') }}</label>
+          <textarea
+            id="account-cookie"
+            v-model="cookieInput"
+            rows="2"
+            spellcheck="false"
+            :placeholder="t('settings.cookiePastePlaceholder')"
+            @paste="onCookiePaste"
+          ></textarea>
+          <div class="cookie-parse-actions">
+            <button
+              type="button"
+              class="ghost-button"
+              :disabled="!cookieInput.trim()"
+              @click="parseCookieInput"
+            >
+              {{ t('settings.cookieParse') }}
+            </button>
+            <span class="local-note">{{ t('settings.cookiePasteHint') }}</span>
+          </div>
+          <p v-if="cookieMessage" class="local-note success-text">
+            {{ cookieMessage }}
+          </p>
+          <p v-if="cookieError" class="local-note error-text">
+            {{ cookieError }}
+          </p>
+        </div>
+
         <label>
           {{ t('settings.userId') }}
           <input
@@ -671,7 +796,8 @@ async function saveCoach() {
 }
 
 .settings-form input,
-.settings-form select {
+.settings-form select,
+.settings-form textarea {
   width: 100%;
   min-height: 38px;
   padding: 8px 10px;
@@ -683,10 +809,36 @@ async function saveCoach() {
   font-weight: 400;
 }
 
+.settings-form textarea {
+  min-height: 58px;
+  resize: vertical;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.8rem;
+}
+
 .settings-form input:focus,
-.settings-form select:focus {
+.settings-form select:focus,
+.settings-form textarea:focus {
   outline: 2px solid color-mix(in srgb, var(--accent) 45%, transparent);
   outline-offset: 1px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cookie-parse-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.cookie-parse-actions .local-note {
+  margin: 0;
+  flex: 1 1 260px;
 }
 
 .span-2 {

@@ -212,6 +212,7 @@ Content-Type: application/json
 ```
 
 - `userId` 可省略：钥匙串已有账户时沿用已保存的 `user_id`，适合 token 过期后只粘贴新的 `passToken`；首次登录省略则返回 422 `ACCOUNT_USER_ID_REQUIRED`。
+- 前端设置页支持粘贴整段 `account.xiaomi.com` Cookie，并在浏览器内解析出 `userId`/`passToken`；原始 Cookie 不会发送到 API，也不会持久化，解析成功后立即从输入框清除。
 - 后端用提交的凭证调用小米登录。成功后会保存**轮换后的** `passToken`（旧 token 会失效），并更新 `config.region` / `config.mode`。
 - `passToken` 每次成功登录都会轮换。请使用最近一次小米登录的 Cookie，并立即提交；不要在复制和提交之间运行 CLI `sync`/`doctor` 或另一次 Web 登录，否则提交的旧值会被小米拒绝（响应缺少 `passToken/userId/ssecurity`）。
 - 401 `ACCOUNT_LOGIN_FAILED`：凭证无效或已过期。响应不会包含上游错误文本。

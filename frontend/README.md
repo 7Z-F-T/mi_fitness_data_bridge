@@ -14,7 +14,7 @@ Local-first web dashboard for the data exported by **mi-fitness-data-bridge**.
 | `/` | 首页 / Home | Today's steps, active calories, sleep stages and score, heart-rate curve, 7-day steps, recent workouts with a detail drawer |
 | `/summary` | 运动总结 / Workouts | Day/week/month/year switch, KPI cards, training trend, activity mix, workout list |
 | `/goals` | 目标与教练 / Goals & coach | Local goals, deterministic training profile, AI goal suggestions, and training plans |
-| `/settings` | 设置 / Settings | Xiaomi account re-login (passToken refresh) and optional AI provider/model/key/consent configuration |
+| `/settings` | 设置 / Settings | Xiaomi account re-login (paste a whole cookie or the two values), and optional AI provider/model/key/consent configuration |
 
 The detail drawer shows per-second heart rate, pace/cadence or speed, altitude,
 and a GPS route preview. The route is plotted as an SVG path with no external map
@@ -132,9 +132,11 @@ Aggregation notes:
   plaintext `user_id` and sensitive health records. The bridge refuses to bind a
   non-loopback address.
 - The Settings page accepts `user_id` / `passToken` only for an explicit submit to
-  the local API. The values stay in component memory, are cleared after success,
-  and are never written to `localStorage`, `sessionStorage`, or a URL. The API
-  stores the rotated token only in the OS keyring and never returns it.
+  the local API. It can also parse a whole Cookie header client-side; the raw
+  string is held in component memory only and is cleared as soon as the two
+  values are extracted. Parsed values are cleared after a successful save and are
+  never written to `localStorage`, `sessionStorage`, or a URL. The API stores the
+  rotated token only in the OS keyring and never returns it.
 - The Settings page links to the official Xiaomi sign-in page but does not capture
   the login result; you copy the cookie values yourself.
 - No telemetry, analytics, external fonts, map tiles, or third-party APIs are used by the browser. The optional coach backend may call a user-configured LLM after explicit consent; the browser never receives the key.

@@ -99,7 +99,7 @@ mi-fitness-bridge doctor   # checks config, credentials, database, and cloud con
 ```
 
 - `passToken` is read only from the hidden interactive prompt. It is **never accepted as a command-line flag**, and credentials are stored in the OS keyring.
-- Alternatively, start the local web dashboard and sign in from the Settings page (section 5); no terminal round-trip is needed when a token expires, and a saved account only needs the new passToken.
+- Alternatively, start the local web dashboard and sign in from the Settings page (section 5); no terminal round-trip is needed when a token expires, and a saved account only needs the new passToken. The page can also parse a whole account.xiaomi.com Cookie header and extract user_id/passToken; the raw cookie exists only in memory briefly.
 - `passToken` rotates on every successful login: use the cookie from the most recent Xiaomi login and submit it immediately. Do not interleave CLI `sync`/`doctor` or another web login before/after copying, or the old value becomes invalid.
 - The default cloud region is `cn`; this is a routing default, not a device or region compatibility guarantee.
 - A cloud check in `doctor` can fail because of network or upstream changes; local data, exports, and read-only web queries still work offline.

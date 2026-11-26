@@ -276,6 +276,16 @@ const messages = {
       accountMode: '模式',
       accountConfigured: '已保存凭证',
       accountMissing: '未配置凭证',
+      cookiePasteLabel: '粘贴整段 Cookie（可选）',
+      cookiePasteHint:
+        '从开发者工具复制 account.xiaomi.com 的整段 Cookie，粘贴后会自动填入下面两项；解析成功后原始 Cookie 不会保留。',
+      cookiePastePlaceholder: 'userId=...; passToken=...;',
+      cookieParse: '解析 Cookie',
+      cookieParsed: '已从 Cookie 中解析 userId 和 passToken。',
+      cookieParsedPartial:
+        '已解析 {found}；未找到 {missing}。可手动补充，或确认复制了正确的 Cookie。',
+      cookieParseFailed:
+        '没有识别到 userId/passToken；请确认复制的是 account.xiaomi.com 的整段 Cookie（形如 userId=...; passToken=...）。',
       userId: 'user_id',
       userIdKeep: '已保存账户；留空沿用当前 user_id',
       userIdPlaceholder: '首次登录时填写',
@@ -287,7 +297,7 @@ const messages = {
       accountSaved: '登录成功，凭证已保存到系统钥匙串。',
       accountFailed: '登录失败，请检查 user_id 与 passToken。',
       howTo:
-        '在小米登录页完成登录后，从浏览器开发者工具 → 应用/存储 → Cookies → account.xiaomi.com 复制 user_id 和 passToken；两者必须来自同一 Cookie。直接粘贴值即可，带引号或 userId=/passToken= 前缀会自动清理。只在本机设置页填写，不要粘贴到其他网站。',
+        '在小米登录页完成登录后，从浏览器开发者工具 → 应用/存储 → Cookies → account.xiaomi.com 复制整段 Cookie，粘贴到上面的输入框即可自动拆出 user_id 和 passToken；两者必须来自同一 Cookie。只在本机设置页填写，不要粘贴到其他网站。',
       accountHint1:
         'user_id 与 passToken 必须来自同一个 account.xiaomi.com Cookie；不要使用设备 ID 或旧笔记里的值。',
       accountHint2:
@@ -611,6 +621,16 @@ const messages = {
       accountMode: 'Mode',
       accountConfigured: 'Credentials saved',
       accountMissing: 'No credentials',
+      cookiePasteLabel: 'Paste the whole cookie (optional)',
+      cookiePasteHint:
+        'Copy the full account.xiaomi.com cookie from developer tools; pasting it fills the two fields below. The raw cookie is not kept after a successful parse.',
+      cookiePastePlaceholder: 'userId=...; passToken=...;',
+      cookieParse: 'Parse cookie',
+      cookieParsed: 'Extracted userId and passToken from the cookie.',
+      cookieParsedPartial:
+        'Extracted {found}; could not find {missing}. Fill it in manually or check that you copied the right cookie.',
+      cookieParseFailed:
+        'Could not find userId/passToken. Copy the full account.xiaomi.com cookie (for example userId=...; passToken=...).',
       userId: 'user_id',
       userIdKeep: 'Account saved; leave blank to keep the current user_id',
       userIdPlaceholder: 'Required for the first login',
@@ -622,7 +642,7 @@ const messages = {
       accountSaved: 'Signed in. Credentials were saved to the OS keyring.',
       accountFailed: 'Sign-in failed. Check user_id and passToken.',
       howTo:
-        'After signing in on the official Xiaomi page, copy user_id and passToken from your browser developer tools → Application/Storage → Cookies → account.xiaomi.com; both must come from the same cookie. Paste the values directly; surrounding quotes and userId=/passToken= prefixes are cleaned automatically. Only enter them on this local settings page, never on another website.',
+        'After signing in on the official Xiaomi page, copy the full account.xiaomi.com cookie from browser developer tools → Application/Storage → Cookies and paste it above; the page extracts user_id and passToken. Both must come from the same cookie. Only enter them on this local settings page, never on another website.',
       accountHint1:
         'user_id and passToken must come from the same account.xiaomi.com cookie; do not use a device ID or old notes.',
       accountHint2:
