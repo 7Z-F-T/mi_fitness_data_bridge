@@ -107,9 +107,36 @@ export interface CoachSettingsPayload {
   clearApiKey?: boolean
 }
 
+export type QrLoginStatusValue =
+  | 'pending'
+  | 'success'
+  | 'expired'
+  | 'cancelled'
+  | 'error'
+
+export interface QrLoginStartResponse {
+  sessionId: string
+  status: 'pending'
+  qrImage: string
+  expiresAt: string
+  pollIntervalSeconds: number
+  message: string
+}
+
+export interface QrLoginStatusResponse {
+  sessionId: string
+  status: QrLoginStatusValue
+  expiresAt: string | null
+  message: string | null
+  errorCode: string | null
+}
+
 export interface SettingsApi {
   getAccount(): Promise<AccountSettings>
   loginAccount(payload: AccountLoginPayload): Promise<AccountSettings>
+  startQrLogin(): Promise<QrLoginStartResponse>
+  getQrLoginStatus(sessionId: string): Promise<QrLoginStatusResponse>
+  cancelQrLogin(sessionId: string): Promise<QrLoginStatusResponse>
   getCoach(): Promise<CoachSettings>
   updateCoach(payload: CoachSettingsPayload): Promise<CoachSettings>
 }

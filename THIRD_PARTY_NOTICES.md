@@ -43,6 +43,18 @@ MIT-licensed reference code of
 GPS record layout). That project's MIT license terms are acknowledged here; no
 code was copied verbatim beyond protocol constants required for interoperability.
 
+## QR login protocol
+
+The optional web QR sign-in flow (`src/mi_fitness_mcp/web/qr_login_service.py`)
+is an independent implementation informed by community protocol analyses and
+MIT-licensed reference projects, including
+[mihome-ctl](https://github.com/daviddwlee84/mihome-ctl) and
+[Xiaomi-cloud-tokens-extractor](https://github.com/PiotrMachowski/Xiaomi-cloud-tokens-extractor).
+No code was copied verbatim beyond the endpoint/parameter constants required for
+interoperability. The flow is unofficial, experimental, rate-limited, and may be
+rejected by Xiaomi risk control; the manual cookie-paste path remains the
+supported fallback.
+
 ## Optional dependencies and trademarks
 
 The optional `.[coach]` extra installs the

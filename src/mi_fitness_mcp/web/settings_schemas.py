@@ -9,6 +9,7 @@ the browser.
 from __future__ import annotations
 
 import re
+from datetime import datetime
 from typing import Literal
 
 from pydantic import ConfigDict, Field, field_validator
@@ -152,6 +153,30 @@ class CoachSettingsRequest(SettingsRequest):
             return None
         value = value.strip().rstrip("/")
         return value or None
+
+
+QrLoginStatusValue = Literal[
+    "pending", "success", "expired", "cancelled", "error"
+]
+
+
+class QrLoginStartResponse(ApiModel):
+    session_id: str
+    status: Literal["pending"] = "pending"
+    qr_image: str = Field(
+        description="二维码图片 data URL；只在当前会话内存中生成，不持久化。"
+    )
+    expires_at: datetime
+    poll_interval_seconds: int = 2
+    message: str = "请使用小米运动健康 App 扫码并确认登录。"
+
+
+class QrLoginStatusResponse(ApiModel):
+    session_id: str
+    status: QrLoginStatusValue
+    expires_at: datetime | None = None
+    message: str | None = None
+    error_code: str | None = None
 
 
 class CoachSettings(ApiModel):

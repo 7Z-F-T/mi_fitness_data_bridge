@@ -31,6 +31,7 @@ from mi_fitness_mcp.config import load_config, resolve_database_path
 from mi_fitness_mcp.web.coach_routes import router as coach_router
 from mi_fitness_mcp.web.coach_service import CoachWebService
 from mi_fitness_mcp.web.exceptions import ApiError, DatabaseLockedError
+from mi_fitness_mcp.web.qr_login_service import QrLoginService
 from mi_fitness_mcp.web.routes import router
 from mi_fitness_mcp.web.service import FitnessService
 from mi_fitness_mcp.web.settings_routes import router as settings_router
@@ -108,10 +109,12 @@ def create_app(db_path: Path | str | None = None) -> FastAPI:
         on_account_changed=_on_account_changed,
         on_coach_changed=coach_service.reload,
     )
+    qr_login_service = QrLoginService(on_account_changed=_on_account_changed)
 
     async def lifespan(_: FastAPI):
         yield
         await sync_coordinator.shutdown()
+        await qr_login_service.shutdown()
 
     app = FastAPI(
         title="Mi Fitness Data API",
@@ -124,7 +127,9 @@ def create_app(db_path: Path | str | None = None) -> FastAPI:
             "credentials or an optional AI key, which are never returned or logged. "
             "Optional coach goal/plan mutations write only local coach tables after "
             "an explicit confirmation header; AI calls require separate consent. "
-            "Bind it to 127.0.0.1 only."
+            "An experimental, rate-limited QR login flow is also available under "
+            "settings; it is explicitly triggered and never polls in the background "
+            "after the session ends. Bind it to 127.0.0.1 only."
         ),
         docs_url="/docs",
         redoc_url=None,
@@ -144,6 +149,7 @@ def create_app(db_path: Path | str | None = None) -> FastAPI:
     app.state.sync = sync_coordinator
     app.state.coach = coach_service
     app.state.settings = settings_service
+    app.state.qr_login = qr_login_service
 
     app.add_middleware(
         CORSMiddleware,
@@ -195,6 +201,9 @@ def create_app(db_path: Path | str | None = None) -> FastAPI:
         )
         if isinstance(exc, DatabaseLockedError):
             response.headers["Retry-After"] = "5"
+        retry_after = getattr(exc, "retry_after", None)
+        if retry_after:
+            response.headers["Retry-After"] = str(int(retry_after))
         return response
 
     @app.exception_handler(RequestValidationError)

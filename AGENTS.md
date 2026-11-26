@@ -37,7 +37,8 @@ mi-fitness-bridge coach status
 - 异常类型集中在 `web/exceptions.py`；所有错误返回统一 JSON 信封（`code`/`message`/`requestId`/`details`）并使用标准 HTTP 状态码；不要向客户端泄露 SQL、路径或凭证。
 - 同步历史写入 `sync_runs`（分类、开始/结束、状态、计数、来源、error_code）；不得写入异常原文、解密数据或健康数值。
 - 响应字段使用 Pydantic camelCase alias，与 `frontend/src/api/types.ts` 对齐；新增/修改字段时同步前端类型、`docs/web-api.md` 和测试。
-- API 测试一律使用临时 SQLite + 合成记录（`tests/test_web_api.py`），不得读取真实数据库或发出真实网络请求；同步流程用 fake coordinator/monkeypatch 验证，禁止触发真实小米同步。设置接口测试（`tests/test_web_settings.py`）必须注入 fake adapter 并 monkeypatch 钥匙串/config 读写，不得读写真实钥匙串、`config.json` 或小米端点。
+- API 测试一律使用临时 SQLite + 合成记录（`tests/test_web_api.py`），不得读取真实数据库或发出真实网络请求；同步流程用 fake coordinator/monkeypatch 验证，禁止触发真实小米同步。设置接口测试（`tests/test_web_settings.py`）必须注入 fake adapter 并 monkeypatch 钥匙串/config 读写，不得读写真实钥匙串、`config.json` 或小米端点。扫码登录测试（`tests/test_web_qr_login.py`）只用 respx 模拟 `longPolling/loginUrl`、二维码图片、`lp` 与 `location`，不得请求真实小米端点。
+- 扫码登录（实验性，`web/qr_login_service.py`）规则：仅用户显式点击触发；同一进程同时只允许 1 个会话；创建最少间隔 5 秒、每 10 分钟最多 5 次；会话最长 120 秒；对小米长轮询每会话最多 8 次、间隔至少 2 秒、单次超时 35 秒，单会话对小米请求总数不超过 13 次；到达终态、取消或页面卸载后立即停止后台请求。二维码 `qr`/`loginUrl`/`lp`/`serviceToken`/`cUserId`/`userId`/`passToken` 不得写入日志或响应（二维码图片 data URL 除外），所有小米 URL 必须 HTTPS 且属于 `xiaomi.com`/`mi.com`。失败必须提示回退到整段 Cookie 粘贴，不得自动重试或后台轮询。
 
 ## 既有工作规则（原文保留）
 

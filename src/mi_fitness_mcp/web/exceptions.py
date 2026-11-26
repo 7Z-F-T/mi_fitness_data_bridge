@@ -150,6 +150,53 @@ class SettingsStorageError(ApiError):
     message = "无法保存本地配置文件，请检查配置目录权限后重试。"
 
 
+class AccountRateLimitedError(ApiError):
+    status_code = 429
+    code = "ACCOUNT_RATE_LIMITED"
+    message = "登录尝试过于频繁，请稍后再试。"
+
+    def __init__(self, retry_after: int) -> None:
+        self.retry_after = max(1, int(retry_after))
+        super().__init__(
+            f"登录尝试过于频繁，请 {self.retry_after} 秒后再试。",
+            details={"retryAfter": self.retry_after},
+        )
+
+
+class QrRateLimitedError(ApiError):
+    status_code = 429
+    code = "QR_RATE_LIMITED"
+    message = "扫码登录请求过于频繁，请稍后再试。"
+
+    def __init__(self, retry_after: int) -> None:
+        self.retry_after = max(1, int(retry_after))
+        super().__init__(
+            f"扫码登录请求过于频繁，请 {self.retry_after} 秒后再试。",
+            details={"retryAfter": self.retry_after},
+        )
+
+
+class QrLoginInProgressError(ApiError):
+    status_code = 409
+    code = "QR_LOGIN_IN_PROGRESS"
+    message = "已有扫码登录会话在进行中，请先完成或取消后再试。"
+
+
+class QrSessionNotFoundError(ApiError):
+    status_code = 404
+    code = "QR_SESSION_NOT_FOUND"
+    message = "扫码登录会话不存在或已过期，请重新发起。"
+
+
+class QrLoginStartError(ApiError):
+    status_code = 502
+    code = "QR_LOGIN_START_FAILED"
+    message = (
+        "无法启动小米扫码登录（可能是风控或上游接口变化）。"
+        "请稍后重试，或改用整段 Cookie 粘贴登录。"
+    )
+
+
 class CoachSettingsValidationError(ApiError):
     status_code = 422
     code = "COACH_SETTINGS_INVALID"

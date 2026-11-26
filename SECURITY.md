@@ -18,6 +18,8 @@ The local web dashboard is loopback-only; `mi-fitness-bridge web --host` refuses
 
 Do not put this API behind a reverse proxy, tunnel, or hosted authentication layer. Sync and coach endpoints never accept credential fields; only the settings endpoints do.
 
+The optional QR sign-in flow is explicitly triggered, experimental, and rate-limited: one session at a time, at most 5 sessions per 10 minutes with a 5-second minimum interval, a 120-second lifetime, and at most 8 Xiaomi long-polls per session. The backend never logs or returns QR/login URLs, cookies, tokens, or user IDs; the QR image data URL is the only value returned because scanning requires it. All Xiaomi URLs must be HTTPS and on `xiaomi.com`/`mi.com`. If Xiaomi rejects the flow (for example with a risk-control error), the UI falls back to pasting the cookie manually. Do not add background polling or automatic retries.
+
 ## Optional coach and LLM egress
 
 The `coach` extension is optional and off by default. Its API keys live only in the OS keyring, are configured through interactive `mi-fitness-bridge coach setup` or the loopback web Settings page, and are never accepted in CLI flags, MCP arguments, environment variables, HTTP responses, or `config.json`. The only HTTP request-body path is `POST /api/settings/coach` on loopback with the settings confirmation header.

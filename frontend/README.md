@@ -14,7 +14,7 @@ Local-first web dashboard for the data exported by **mi-fitness-data-bridge**.
 | `/` | 首页 / Home | Today's steps, active calories, sleep stages and score, heart-rate curve, 7-day steps, recent workouts with a detail drawer |
 | `/summary` | 运动总结 / Workouts | Day/week/month/year switch, KPI cards, training trend, activity mix, workout list |
 | `/goals` | 目标与教练 / Goals & coach | Local goals, deterministic training profile, AI goal suggestions, and training plans |
-| `/settings` | 设置 / Settings | Xiaomi account re-login (paste a whole cookie or the two values), and optional AI provider/model/key/consent configuration |
+| `/settings` | 设置 / Settings | Xiaomi account re-login (whole-cookie paste, two values, or experimental QR scan), and optional AI provider/model/key/consent configuration |
 
 The detail drawer shows per-second heart rate, pace/cadence or speed, altitude,
 and a GPS route preview. The route is plotted as an SVG path with no external map
@@ -95,6 +95,9 @@ Paths below are relative to `VITE_API_BASE_URL` (for example
 | `GET /goals` | Legacy `Goal[]` placeholder (currently `[]`) |
 | `GET /settings/account` | `AccountSettings` (configured flag, masked user ID, region, keyring warning) |
 | `POST /settings/account` | Validates `{userId?, passToken, region?}` (userId may be omitted when one is already stored) and stores the rotated token in the OS keyring; requires `X-Mi-Fitness-Confirm: settings` |
+| `POST /settings/account/qr` | Starts an experimental, one-at-a-time Xiaomi QR session; returns a QR data URL and strict polling metadata; requires the settings header |
+| `GET /settings/account/qr/{sessionId}` | Returns `pending`/`success`/`expired`/`cancelled`/`error`; only polls the local backend |
+| `POST /settings/account/qr/{sessionId}/cancel` | Cancels the session and stops backend long-polls; requires the settings header |
 | `GET /settings/coach` | `CoachSettings` (provider/model/base URL, key configured, endpoint kind, consent state) |
 | `POST /settings/coach` | Saves non-secret AI settings and an optional write-only `apiKey`; requires the settings confirmation header |
 | `GET /coach/status` | `CoachStatus` (AI/provider key/consent/schema state) |
@@ -137,6 +140,11 @@ Aggregation notes:
   values are extracted. Parsed values are cleared after a successful save and are
   never written to `localStorage`, `sessionStorage`, or a URL. The API stores the
   rotated token only in the OS keyring and never returns it.
+- Experimental QR sign-in: the backend fetches the QR image and long-polls Xiaomi
+  under strict limits (one session, 5 creations/10 min, 120 s lifetime, ≤8 polls).
+  The browser only receives the QR image and polls the local status endpoint; it
+  never sees `lp`/`loginUrl`/cookies/tokens. Cancellation or leaving the page stops
+  the backend session. If Xiaomi rejects the flow, use whole-cookie paste.
 - The Settings page links to the official Xiaomi sign-in page but does not capture
   the login result; you copy the cookie values yourself.
 - No telemetry, analytics, external fonts, map tiles, or third-party APIs are used by the browser. The optional coach backend may call a user-configured LLM after explicit consent; the browser never receives the key.

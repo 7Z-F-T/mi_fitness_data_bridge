@@ -100,6 +100,7 @@ mi-fitness-bridge doctor   # 检查配置、凭证、数据库；有凭证时测
 
 - `passToken` 只在交互式提示中读取，**不接受命令行参数**；凭证保存到操作系统钥匙串。
 - 也可以启动本地 Web 看板后，在「设置」页登录小米账户（见第 5 节）；token 过期时无需回到终端，已保存账户可只粘贴新的 passToken。设置页支持直接粘贴 `account.xiaomi.com` 的整段 Cookie，并自动拆出 user_id/passToken；原始 Cookie 只在内存中短暂存在。
+- 设置页还提供**实验性扫码登录**：用小米运动健康 App 扫码，后端以严格限频的长轮询换取凭证。该流程为非官方实现，可能被小米风控（如 `70036`）拒绝；失败时请使用整段 Cookie 粘贴。
 - `passToken` 每次成功登录都会轮换：请用最近一次小米登录的 Cookie，并在复制后立即提交；不要在提交前后交替运行 CLI `sync`/`doctor` 或另一次 Web 登录，否则旧值会失效。
 - 默认云端地区为 `cn`；这只是默认路由，不是设备或地区兼容性保证。
 - `doctor` 的云端检查可能因网络或上游变化失败；本地数据、导出和 Web 查询仍可离线使用。
@@ -177,7 +178,7 @@ pnpm build      # 类型检查 + 生产构建
 ```
 
 - 查询接口只读（SQLite `mode=ro`）；`POST /api/sync` 使用钥匙串中的凭证写入本地缓存，必须带 `X-Mi-Fitness-Confirm: sync`。
-- 「设置」页（`/settings`）可重新登录小米账户并配置可选 AI：`POST /api/settings/*` 必须带 `X-Mi-Fitness-Confirm: settings`，凭证/API Key 只写入系统钥匙串，响应和日志都不会回显。
+- 「设置」页（`/settings`）可重新登录小米账户并配置可选 AI：`POST /api/settings/*` 必须带 `X-Mi-Fitness-Confirm: settings`，凭证/API Key 只写入系统钥匙串，响应和日志都不会回显。扫码登录是实验性功能，后端有单会话、次数、间隔和总时长上限；失败请回退到整段 Cookie 粘贴。
 - 可选的 coach 写操作必须带 `X-Mi-Fitness-Confirm: coach`；AI 调用还需要单独同意。
 - API 只允许监听回环地址（`127.0.0.1`、`localhost`、`::1`），非回环地址会直接拒绝启动。不要部署到公网。
 - 接口、错误信封、状态码、账号选择和同步历史见[本地 Web API](docs/web-api.md)；前端契约见[frontend/README.md](frontend/README.md)。
@@ -244,7 +245,8 @@ mi-fitness-bridge coach setup
 | coach 目标/计划 | `mi-fitness-bridge coach ...` | [coach](docs/coach.md) |
 | 不联网验证 | `python examples/synthetic_demo.py` | [兼容性与安全上手](docs/compatibility.md) |
 | 测试与 lint | `python -m pytest -q -p no:cacheprovider` / `python -m ruff check src tests scripts` | [CONTRIBUTING.md](CONTRIBUTING.md) |
-| 发版 | 按检查表执行 | [发布检查表](docs/release-checklist.md) |
+| 打包与发版 | 按平台方案执行 | [打包与发版方案](docs/packaging.md) |
+| 发版检查 | 按检查表执行 | [发布检查表](docs/release-checklist.md) |
 
 ## 文档地图
 
@@ -258,6 +260,7 @@ mi-fitness-bridge coach setup
 | [docs/mcp-tool-contracts.md](docs/mcp-tool-contracts.md) | MCP 工具契约与分页语义 |
 | [docs/workout-detail-feasibility.md](docs/workout-detail-feasibility.md) | FDS 秒级明细协议、支持范围与限制 |
 | [docs/设计手稿.md](docs/设计手稿.md) | 前端页面设计 |
+| [docs/packaging.md](docs/packaging.md) | Windows exe/MSI、macOS app/DMG、Linux AppImage/deb 与 Android 可行性/发版方案 |
 | [docs/release-checklist.md](docs/release-checklist.md) | 发布与真实账户试点检查 |
 | [SECURITY.md](SECURITY.md) | 敏感数据、漏洞上报、LLM 出口边界 |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | 贡献、测试、许可 |

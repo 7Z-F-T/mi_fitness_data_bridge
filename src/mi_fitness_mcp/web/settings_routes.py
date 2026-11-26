@@ -12,11 +12,14 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Request
 
 from mi_fitness_mcp.web.exceptions import SettingsConfirmationError
+from mi_fitness_mcp.web.qr_login_service import QrLoginService
 from mi_fitness_mcp.web.settings_schemas import (
     AccountSettingsRequest,
     AccountSettingsStatus,
     CoachSettings,
     CoachSettingsRequest,
+    QrLoginStartResponse,
+    QrLoginStatusResponse,
 )
 from mi_fitness_mcp.web.settings_service import SettingsService
 
@@ -27,7 +30,12 @@ def get_settings_service(request: Request) -> SettingsService:
     return request.app.state.settings
 
 
+def get_qr_login_service(request: Request) -> QrLoginService:
+    return request.app.state.qr_login
+
+
 SettingsDep = Annotated[SettingsService, Depends(get_settings_service)]
+QrDep = Annotated[QrLoginService, Depends(get_qr_login_service)]
 
 
 def require_settings_confirmation(request: Request) -> None:
@@ -76,6 +84,65 @@ async def login_account(
     _confirmed: Confirm,
 ) -> AccountSettingsStatus:
     return await service.login(payload)
+
+
+@router.post(
+    "/account/qr",
+    response_model=QrLoginStartResponse,
+    summary="开始小米扫码登录（实验性）",
+    description=(
+        "向小米申请扫码登录二维码并返回图片 data URL。浏览器只轮询本机状态接口，"
+        "不直接访问小米。同一进程同时只允许一个扫码会话；创建有频率限制。"
+        "这是非官方、实验性流程，部分账号可能被风控拒绝，失败时可改用整段 Cookie 粘贴。"
+        "请求必须带 `X-Mi-Fitness-Confirm: settings`。"
+    ),
+    responses={
+        403: {"description": "缺少 X-Mi-Fitness-Confirm: settings 请求头"},
+        409: {"description": "已有扫码会话进行中"},
+        429: {"description": "扫码登录请求过于频繁"},
+        502: {"description": "无法启动扫码登录或上游响应异常"},
+    },
+)
+async def start_qr_login(
+    qr: QrDep,
+    _confirmed: Confirm,
+) -> QrLoginStartResponse:
+    return await qr.start()
+
+
+@router.get(
+    "/account/qr/{session_id}",
+    response_model=QrLoginStatusResponse,
+    summary="查询扫码登录状态（实验性）",
+    description=(
+        "返回当前扫码会话状态，不包含二维码 URL、登录 URL、Cookie 或 token。"
+        "前端建议每 2 秒轮询一次；后端对小米的长轮询有严格次数和总时长上限。"
+    ),
+    responses={404: {"description": "会话不存在或已过期"}},
+)
+async def qr_login_status(qr: QrDep, session_id: str) -> QrLoginStatusResponse:
+    return await qr.status(session_id)
+
+
+@router.post(
+    "/account/qr/{session_id}/cancel",
+    response_model=QrLoginStatusResponse,
+    summary="取消扫码登录（实验性）",
+    description=(
+        "取消当前扫码会话并停止所有后台请求。"
+        "请求必须带 `X-Mi-Fitness-Confirm: settings`。"
+    ),
+    responses={
+        403: {"description": "缺少 X-Mi-Fitness-Confirm: settings 请求头"},
+        404: {"description": "会话不存在或已过期"},
+    },
+)
+async def cancel_qr_login(
+    qr: QrDep,
+    session_id: str,
+    _confirmed: Confirm,
+) -> QrLoginStatusResponse:
+    return await qr.cancel(session_id)
 
 
 @router.get(

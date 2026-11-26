@@ -220,6 +220,55 @@ Content-Type: application/json
 - 504 `ACCOUNT_LOGIN_TIMEOUT`：连接小米云超时。
 - 503 `KEYRING_UNAVAILABLE`：无法写入系统钥匙串，凭证未保存。
 - 422 `VALIDATION_ERROR`：字段缺失或包含空白/控制字符/分号等不允许的值；错误详情不会回显输入值。
+- 登录尝试在 Web 进程内限流：每 10 分钟最多 5 次，且两次之间至少 3 秒；超限返回 429 `ACCOUNT_RATE_LIMITED` 和 `Retry-After`。
+
+#### 扫码登录（实验性）
+
+扫码登录使用小米 `longPolling/loginUrl` 流程：后端向小米申请二维码，用户用小米运动健康 App 扫码确认，后端长轮询取得 `userId`/`passToken`，再换取 `serviceToken` 并写入钥匙串。**这是非官方、实验性流程，部分账号可能被小米以 `70036` 等风控错误拒绝**；失败时应回退到上面的整段 Cookie 粘贴。
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| POST | `/api/settings/account/qr` | 创建扫码会话；需要 `X-Mi-Fitness-Confirm: settings` |
+| GET | `/api/settings/account/qr/{session_id}` | 查询状态；前端建议每 2 秒轮询一次 |
+| POST | `/api/settings/account/qr/{session_id}/cancel` | 取消并停止所有后台请求；需要确认头 |
+
+创建成功返回：
+
+```json
+{
+  "sessionId": "opaque-hex",
+  "status": "pending",
+  "qrImage": "data:image/png;base64,...",
+  "expiresAt": "2026-11-27T10:02:00+00:00",
+  "pollIntervalSeconds": 2,
+  "message": "请使用小米运动健康 App 扫码并确认登录。"
+}
+```
+
+- 响应只包含二维码图片 data URL；**不会返回** `qr`/`loginUrl`/`lp` URL、Cookie、`userId` 或 `passToken`。二维码图片本身必然编码小米登录 URL，这是扫码所必需的；请勿截图外传。
+- 状态 `status`：`pending`、`success`、`expired`、`cancelled`、`error`；失败时 `errorCode` 可能是 `QR_LOGIN_REJECTED`、`QR_LOGIN_INVALID`、`KEYRING_UNAVAILABLE`、`SETTINGS_STORAGE_ERROR`、`QR_LOGIN_LIMIT` 等。
+- 成功后凭证写入系统钥匙串并更新 `config.mode`/`region`，响应不包含凭证；前端应重新请求 `GET /api/settings/account`。
+
+严格请求预算（本机 Web 进程内）：
+
+| 项目 | 限制 |
+| --- | --- |
+| 同时进行的扫码会话 | 1 个 |
+| 创建间隔 / 窗口 | 最少 5 秒；每 10 分钟最多 5 次 |
+| 会话总时长 | 120 秒（小米 `timeout` 更长时也会截断） |
+| 对小米长轮询请求 | 每个会话最多 8 次；两次请求间隔至少 2 秒 |
+| 单会话对小米请求总数 | ≤13 次（1 创建 + 1 二维码图片 + ≤8 长轮询 + ≤3 次登录跳转） |
+| 请求超时 | 单次 35 秒；超时视为“还没扫码”，不会立即重试 |
+| 终态后 | 立即停止后台请求并关闭连接；页面卸载会调用取消 |
+| 前端轮询 | 只轮询本机状态接口，每 2 秒一次；不直接访问小米 |
+
+安全约束：
+
+- 二维码 URL、`loginUrl`、`lp`、`serviceToken`、`cUserId`、`userId`、`passToken` 不写日志、不返回客户端（二维码图片除外）。
+- 二维码图片只在内存中生成；不使用外部 QR 服务或第三方图片托管。
+- 所有小米 URL 必须是 HTTPS 且属于 `xiaomi.com`/`mi.com`；不跟随任意重定向（登录 `location` 最多跟随 3 个白名单跳转）。
+- 扫码流程只由用户显式点击触发；没有后台自动轮询、自动重试或遥测。
+- 协议参考：社区对小米 `longPolling/loginUrl` 的公开分析（mihome-ctl、Xiaomi-cloud-tokens-extractor、Eeymoo/hum 等）；本实现为独立代码，仅使用互操作所需的端点和参数常量，测试全部使用 respx mock。
 
 #### `GET /api/settings/coach`
 
@@ -389,6 +438,11 @@ X-Mi-Fitness-Confirm: sync
 | 409 | `SYNC_IN_PROGRESS` | 网页同步任务仍在运行 |
 | 409 | `CREDENTIALS_MISSING` | 本机钥匙串中尚未配置小米凭证 |
 | 409 | `LLM_CONSENT_REQUIRED` | 远程 AI 端点缺少同意记录 |
+| 409 | `QR_LOGIN_IN_PROGRESS` | 已有扫码登录会话在进行中 |
+| 429 | `QR_RATE_LIMITED` | 扫码登录创建过于频繁 |
+| 429 | `ACCOUNT_RATE_LIMITED` | 手动登录尝试过于频繁 |
+| 404 | `QR_SESSION_NOT_FOUND` | 扫码会话不存在或已被清理 |
+| 502 | `QR_LOGIN_START_FAILED` | 无法启动扫码登录（风控/上游异常/不安全 URL） |
 | 401 | `ACCOUNT_LOGIN_FAILED` | 设置页提交的 user_id/passToken 无效或已过期 |
 | 502 | `ACCOUNT_CONNECT_FAILED` | 无法连接小米云（网络/代理问题，或上游异常） |
 | 422 | `ACCOUNT_USER_ID_REQUIRED` | 首次登录未提供 user_id，且钥匙串中没有已保存账户 |
@@ -456,7 +510,7 @@ pnpm dev
 
 ## 限制
 
-- 这是单用户、本机 API，没有登录/鉴权；只允许监听回环地址，不要暴露到公网。查询只读；`POST /api/sync`、`POST /api/settings/*` 和 `POST /api/coach/*` 是显式本机写动作，分别必须带 `X-Mi-Fitness-Confirm: sync|settings|coach`。设置写操作只改系统钥匙串和 `config.json`；coach 写操作只改本地 coach 表。
+- 这是单用户、本机 API，没有登录/鉴权；只允许监听回环地址，不要暴露到公网。查询只读；`POST /api/sync`、`POST /api/settings/*` 和 `POST /api/coach/*` 是显式本机写动作，分别必须带 `X-Mi-Fitness-Confirm: sync|settings|coach`。设置写操作只改系统钥匙串和 `config.json`；coach 写操作只改本地 coach 表。扫码登录是对小米的显式网络请求，有单会话、次数、间隔和总时长上限；失败时仍可用整段 Cookie 手动登录。
 - 旧 `/api/goals` 固定返回空列表；新目标页使用 `/api/coach/*`。
 - 某些汇总字段取决于设备和上游数据，可能为 `null`。
 - `daily_activity` 的 `activeMinutes`、`floors`、`totalKcal` 当前适配器通常不填，因此多为 `null`。

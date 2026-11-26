@@ -12,6 +12,8 @@ from __future__ import annotations
 import asyncio
 import importlib.util
 import logging
+import time
+from collections import deque
 from collections.abc import Callable
 from datetime import UTC, datetime
 
@@ -42,6 +44,9 @@ from mi_fitness_mcp.web.settings_schemas import (
 logger = logging.getLogger(__name__)
 
 LOGIN_TIMEOUT_SECONDS = 60.0
+LOGIN_MIN_INTERVAL_SECONDS = 3.0
+LOGIN_RATE_WINDOW_SECONDS = 600.0
+LOGIN_MAX_ATTEMPTS = 5
 
 
 def _anthropic_available() -> bool:
@@ -78,6 +83,7 @@ class SettingsService:
     ) -> None:
         self._on_account_changed = on_account_changed
         self._on_coach_changed = on_coach_changed
+        self._login_attempts: deque[float] = deque()
 
     def account_status(self, config: Config | None = None) -> AccountSettingsStatus:
         current = config or load_config()
@@ -97,6 +103,7 @@ class SettingsService:
         the rotated value rather than the submitted one; a stale token would
         fail the next sync.
         """
+        self._check_login_rate_limit()
         config = load_config()
         stored_user_id, _ = load_mi_fitness_token()
         user_id = request.user_id or stored_user_id
@@ -299,6 +306,30 @@ class SettingsService:
         result = self.coach_status(config=config)
         result.message = "AI 配置已保存。"
         return result
+
+    def _check_login_rate_limit(self) -> None:
+        """At most 5 attempts per 10 minutes and one every 3 seconds.
+
+        This is intentionally local to the web process: it limits accidental or
+        scripted credential hammering against Xiaomi from the settings page.
+        """
+        now = time.monotonic()
+        while (
+            self._login_attempts
+            and now - self._login_attempts[0] >= LOGIN_RATE_WINDOW_SECONDS
+        ):
+            self._login_attempts.popleft()
+        if self._login_attempts:
+            elapsed = now - self._login_attempts[-1]
+            if elapsed < LOGIN_MIN_INTERVAL_SECONDS:
+                raise exceptions.AccountRateLimitedError(
+                    int(LOGIN_MIN_INTERVAL_SECONDS - elapsed) + 1
+                )
+        if len(self._login_attempts) >= LOGIN_MAX_ATTEMPTS:
+            raise exceptions.AccountRateLimitedError(
+                int(LOGIN_RATE_WINDOW_SECONDS - (now - self._login_attempts[0])) + 1
+            )
+        self._login_attempts.append(now)
 
     @staticmethod
     def _notify(callback: Callable[[], None] | None) -> None:

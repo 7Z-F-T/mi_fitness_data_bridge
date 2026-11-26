@@ -1,17 +1,22 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   ExternalLink,
   KeyRound,
   LogIn,
+  QrCode,
   Save,
   ShieldCheck,
   Sparkles,
 } from '@lucide/vue'
 import { isMockApi, settingsApi } from '../api'
 import { ApiRequestError } from '../api/http'
-import type { AccountSettings, CoachSettings } from '../api/types'
+import type {
+  AccountSettings,
+  CoachSettings,
+  QrLoginStatusValue,
+} from '../api/types'
 
 const { t } = useI18n()
 
@@ -31,6 +36,16 @@ const accountRequestId = ref<string | null>(null)
 const cookieInput = ref('')
 const cookieMessage = ref('')
 const cookieError = ref('')
+const qrBusy = ref(false)
+const qrSessionId = ref('')
+const qrImage = ref('')
+const qrStatus = ref<QrLoginStatusValue | null>(null)
+const qrMessage = ref('')
+const qrError = ref('')
+const qrErrorCode = ref<string | null>(null)
+const qrExpiresAt = ref<string | null>(null)
+let qrTimer: number | null = null
+let qrPollSeconds = 2
 const coachMessage = ref('')
 const coachError = ref('')
 const coachErrorCode = ref<string | null>(null)
@@ -259,7 +274,170 @@ async function refresh() {
 
 onMounted(refresh)
 
+const qrExpiresLabel = computed(() => {
+  if (!qrExpiresAt.value) return ''
+  const value = new Date(qrExpiresAt.value)
+  return Number.isNaN(value.getTime()) ? '' : value.toLocaleTimeString()
+})
+
+function qrStartError(cause: unknown): string {
+  if (cause instanceof ApiRequestError) {
+    switch (cause.code) {
+      case 'QR_LOGIN_IN_PROGRESS':
+        return t('settings.qrInProgress')
+      case 'QR_RATE_LIMITED':
+        return t('settings.qrRateLimited')
+      case 'QR_LOGIN_START_FAILED':
+        return t('settings.qrStartFailed')
+    }
+  }
+  return errorText(cause, t('settings.qrStartFailed'))
+}
+
+function qrErrorMessage(code: string | null, fallback: string | null): string {
+  switch (code) {
+    case 'QR_LOGIN_START_FAILED':
+      return t('settings.qrStartFailed')
+    case 'QR_LOGIN_REJECTED':
+      return t('settings.qrRiskHint')
+    case 'QR_LOGIN_LIMIT':
+      return t('settings.qrLimit')
+    case 'KEYRING_UNAVAILABLE':
+      return t('settings.qrKeyring')
+    case 'SETTINGS_STORAGE_ERROR':
+      return t('settings.qrStorage')
+    case 'QR_LOGIN_INVALID':
+    case 'QR_LOGIN_ERROR':
+      return t('settings.qrFailed')
+    default:
+      return fallback ?? t('settings.qrFailed')
+  }
+}
+
+function stopQrPolling() {
+  if (qrTimer !== null) {
+    window.clearInterval(qrTimer)
+    qrTimer = null
+  }
+}
+
+function startQrPolling() {
+  stopQrPolling()
+  qrTimer = window.setInterval(
+    () => {
+      void pollQrStatus()
+    },
+    Math.max(1, qrPollSeconds) * 1000,
+  )
+}
+
+async function pollQrStatus() {
+  const sessionId = qrSessionId.value
+  if (!sessionId) {
+    stopQrPolling()
+    return
+  }
+  try {
+    const status = await settingsApi.getQrLoginStatus(sessionId)
+    if (qrSessionId.value !== sessionId) return
+    qrStatus.value = status.status
+    qrErrorCode.value = status.errorCode
+    if (status.status === 'pending') return
+
+    stopQrPolling()
+    qrImage.value = ''
+    qrSessionId.value = ''
+    if (status.status === 'success') {
+      qrError.value = ''
+      qrMessage.value = t('settings.qrSuccess')
+      try {
+        const accountValue = await settingsApi.getAccount()
+        account.value = accountValue
+        accountForm.region = accountValue.region
+      } catch {
+        // The success message is still valid; the account refresh is best-effort.
+      }
+    } else if (status.status === 'error') {
+      qrMessage.value = ''
+      qrError.value = qrErrorMessage(status.errorCode, null)
+    } else {
+      qrError.value = ''
+      qrMessage.value =
+        status.status === 'expired'
+          ? t('settings.qrExpired')
+          : t('settings.qrCancelled')
+    }
+  } catch (cause) {
+    stopQrPolling()
+    qrSessionId.value = ''
+    qrImage.value = ''
+    qrError.value =
+      cause instanceof ApiRequestError && cause.code === 'QR_SESSION_NOT_FOUND'
+        ? t('settings.qrExpired')
+        : errorText(cause, t('settings.qrPollFailed'))
+    qrErrorCode.value =
+      cause instanceof ApiRequestError ? (cause.code ?? null) : null
+  }
+}
+
+async function startQrLogin() {
+  if (isMockApi || qrBusy.value || qrSessionId.value) return
+  qrBusy.value = true
+  qrMessage.value = ''
+  qrError.value = ''
+  qrErrorCode.value = null
+  qrStatus.value = null
+  try {
+    const result = await settingsApi.startQrLogin()
+    qrSessionId.value = result.sessionId
+    qrImage.value = result.qrImage
+    qrExpiresAt.value = result.expiresAt
+    qrStatus.value = 'pending'
+    qrMessage.value = t('settings.qrHint')
+    qrPollSeconds = result.pollIntervalSeconds || 2
+    startQrPolling()
+  } catch (cause) {
+    qrError.value = qrStartError(cause)
+    qrErrorCode.value =
+      cause instanceof ApiRequestError ? (cause.code ?? null) : null
+  } finally {
+    qrBusy.value = false
+  }
+}
+
+async function cancelQrLogin() {
+  const sessionId = qrSessionId.value
+  if (!sessionId) return
+  stopQrPolling()
+  qrSessionId.value = ''
+  qrImage.value = ''
+  qrStatus.value = 'cancelled'
+  qrError.value = ''
+  qrErrorCode.value = null
+  qrMessage.value = t('settings.qrCancelled')
+  try {
+    await settingsApi.cancelQrLogin(sessionId)
+  } catch {
+    // The local state is already cleared; the backend session expires on its own.
+  }
+}
+
+onBeforeUnmount(() => {
+  stopQrPolling()
+  const sessionId = qrSessionId.value
+  qrSessionId.value = ''
+  if (sessionId) {
+    void settingsApi.cancelQrLogin(sessionId).catch(() => {})
+  }
+})
+
 async function saveAccount() {
+  if (qrSessionId.value) {
+    await cancelQrLogin()
+  }
+  qrMessage.value = ''
+  qrError.value = ''
+  qrErrorCode.value = null
   if (accountSubmitDisabled.value) return
   accountBusy.value = true
   accountMessage.value = ''
@@ -463,10 +641,47 @@ async function saveCoach() {
             <ExternalLink :size="14" />
             {{ t('settings.openXiaomi') }}
           </a>
+          <button
+            type="button"
+            class="ghost-button"
+            :disabled="isMockApi || qrBusy || Boolean(qrSessionId)"
+            @click="startQrLogin"
+          >
+            <QrCode :size="15" />
+            {{ qrBusy ? t('settings.qrStarting') : t('settings.qrLogin') }}
+          </button>
         </div>
       </form>
 
+      <div v-if="qrSessionId" class="qr-panel">
+        <div class="qr-head">
+          <strong>{{ t('settings.qrTitle') }}</strong>
+          <span class="badge">{{ t('settings.experimental') }}</span>
+        </div>
+        <img
+          v-if="qrImage"
+          class="qr-image"
+          :src="qrImage"
+          :alt="t('settings.qrAlt')"
+        />
+        <p class="local-note">{{ qrMessage || t('settings.qrHint') }}</p>
+        <p v-if="qrExpiresLabel" class="local-note">
+          {{ t('settings.qrExpires', { time: qrExpiresLabel }) }}
+        </p>
+        <p class="local-note warning-text">{{ t('settings.qrRiskHint') }}</p>
+        <button type="button" class="ghost-button" @click="cancelQrLogin">
+          {{ t('settings.qrCancel') }}
+        </button>
+      </div>
+
       <p class="local-note">{{ t('settings.howTo') }}</p>
+      <p v-if="qrMessage && !qrSessionId" class="local-note success-text">
+        {{ qrMessage }}
+      </p>
+      <p v-if="qrError" class="local-note error-text">{{ qrError }}</p>
+      <p v-if="qrErrorCode" class="local-note error-meta">
+        <code>{{ qrErrorCode }}</code>
+      </p>
       <p v-if="accountMessage" class="local-note success-text">
         {{ accountMessage }}
       </p>
@@ -839,6 +1054,41 @@ async function saveCoach() {
 .cookie-parse-actions .local-note {
   margin: 0;
   flex: 1 1 260px;
+}
+
+.qr-panel {
+  margin-top: 18px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+.qr-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.qr-head strong {
+  font-size: 0.92rem;
+}
+
+.qr-image {
+  display: block;
+  width: min(100%, 240px);
+  margin: 14px auto;
+  padding: 10px;
+  border-radius: 10px;
+  background: #ffffff;
+}
+
+.qr-panel .local-note {
+  margin-top: 8px;
+}
+
+.warning-text {
+  color: var(--warning, #b45309);
 }
 
 .span-2 {

@@ -196,6 +196,19 @@ def test_account_login_can_reuse_saved_user_id(client, state):
     assert "new-token" not in response.text
 
 
+def test_account_login_is_rate_limited(client):
+    first = client.post(
+        "/api/settings/account", json=_account_payload(), headers=CONFIRM
+    )
+    assert first.status_code == 200
+    second = client.post(
+        "/api/settings/account", json=_account_payload(), headers=CONFIRM
+    )
+    assert second.status_code == 429
+    assert second.json()["error"]["code"] == "ACCOUNT_RATE_LIMITED"
+    assert second.headers["Retry-After"]
+
+
 def test_first_login_requires_user_id(client):
     response = client.post(
         "/api/settings/account",

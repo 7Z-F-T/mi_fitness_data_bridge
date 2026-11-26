@@ -100,6 +100,7 @@ mi-fitness-bridge doctor   # checks config, credentials, database, and cloud con
 
 - `passToken` is read only from the hidden interactive prompt. It is **never accepted as a command-line flag**, and credentials are stored in the OS keyring.
 - Alternatively, start the local web dashboard and sign in from the Settings page (section 5); no terminal round-trip is needed when a token expires, and a saved account only needs the new passToken. The page can also parse a whole account.xiaomi.com Cookie header and extract user_id/passToken; the raw cookie exists only in memory briefly.
+- The Settings page also offers an **experimental QR sign-in**: scan with the Mi Fitness app and the backend exchanges it under strict rate limits. This is unofficial and may be rejected by Xiaomi risk control (for example `70036`); paste the whole cookie if it fails.
 - `passToken` rotates on every successful login: use the cookie from the most recent Xiaomi login and submit it immediately. Do not interleave CLI `sync`/`doctor` or another web login before/after copying, or the old value becomes invalid.
 - The default cloud region is `cn`; this is a routing default, not a device or region compatibility guarantee.
 - A cloud check in `doctor` can fail because of network or upstream changes; local data, exports, and read-only web queries still work offline.
@@ -178,7 +179,7 @@ pnpm build      # type-check + production build
 ```
 
 - Query endpoints are read-only (SQLite `mode=ro`); `POST /api/sync` uses keyring credentials, writes the local cache, and requires `X-Mi-Fitness-Confirm: sync`.
-- The Settings page (`/settings`) can sign in to Xiaomi again and configure the optional AI coach. `POST /api/settings/*` requires `X-Mi-Fitness-Confirm: settings`; credentials/API keys go only to the OS keyring and are never echoed in responses or logs.
+- The Settings page (`/settings`) can sign in to Xiaomi again and configure the optional AI coach. `POST /api/settings/*` requires `X-Mi-Fitness-Confirm: settings`; credentials/API keys go only to the OS keyring and are never echoed in responses or logs. Experimental QR sign-in is rate-limited (one session, creation and long-poll caps) and falls back to whole-cookie paste on failure.
 - Optional coach writes require `X-Mi-Fitness-Confirm: coach`; AI calls also require separate consent.
 - The API only binds to loopback addresses (`127.0.0.1`, `localhost`, `::1`); a non-loopback host is refused at startup. Do not expose it publicly.
 - API contracts, error envelopes, status codes, account selection, and sync history: [local web API](docs/web-api.md). Frontend contract: [frontend/README.md](frontend/README.md).
@@ -246,7 +247,8 @@ Local goals, profiles, and deterministic template plans work without an LLM. Rem
 | Coach goals/plans | `mi-fitness-bridge coach ...` | [Coach](docs/coach.md) |
 | Offline validation | `python examples/synthetic_demo.py` | [Compatibility](docs/compatibility.md) |
 | Tests and lint | `python -m pytest -q -p no:cacheprovider` / `python -m ruff check src tests scripts` | [CONTRIBUTING.md](CONTRIBUTING.md) |
-| Release | Follow the checklist | [Release checklist](docs/release-checklist.md) |
+| Packaging and release | Follow the platform plan | [Packaging plan](docs/packaging.md) |
+| Release checks | Follow the checklist | [Release checklist](docs/release-checklist.md) |
 
 ## Documentation map
 
@@ -260,6 +262,7 @@ Local goals, profiles, and deterministic template plans work without an LLM. Rem
 | [docs/mcp-tool-contracts.md](docs/mcp-tool-contracts.md) | MCP tool contracts and pagination semantics |
 | [docs/workout-detail-feasibility.md](docs/workout-detail-feasibility.md) | FDS per-second detail protocol, support, limits |
 | [docs/设计手稿.md](docs/设计手稿.md) | Frontend page design |
+| [docs/packaging.md](docs/packaging.md) | Windows exe/MSI, macOS app/DMG, Linux AppImage/deb, and Android feasibility/release plan |
 | [docs/release-checklist.md](docs/release-checklist.md) | Release and real-account pilot gates |
 | [SECURITY.md](SECURITY.md) | Sensitive data, vulnerability reporting, LLM egress |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Contributions, tests, licensing |

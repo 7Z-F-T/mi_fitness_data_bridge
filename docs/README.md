@@ -9,7 +9,7 @@
 | 文档 | 内容 | 何时看 |
 | --- | --- | --- |
 | [compatibility.md](compatibility.md) | 兼容性证据边界、安全上手、真实账户前提、问题反馈方式 | 首次连接账号前；同步为空或失败时 |
-| [web-api.md](web-api.md) | 本地 API 启动、接口（含账户/AI 设置）、状态码、错误信封、账号选择、同步历史 | 启动 Web 看板或调试前端连接时 |
+| [web-api.md](web-api.md) | 本地 API 启动、接口（账户/AI 设置、实验性扫码登录）、状态码、错误信封、账号选择、同步历史 | 启动 Web 看板或调试前端连接时 |
 | [coach.md](coach.md) | 可选 coach：目标、训练档案、计划、AI 数据边界与安全规则 | 使用目标/计划或配置远程 LLM 时 |
 | [export-format.md](export-format.md) | JSON 信封、CSV 布局、日期过滤、身体成分单位、睡眠评分来源 | 消费导出文件或排查导出差异时 |
 | [mcp-tool-contracts.md](mcp-tool-contracts.md) | MCP 工具契约、副作用、分页、日期/限制/错误语义 | 接入本地 MCP 客户端或新增工具时 |
@@ -20,6 +20,7 @@
 
 | 文档 | 内容 |
 | --- | --- |
+| [packaging.md](packaging.md) | 桌面三平台打包、签名/公证、CI 矩阵、Android 可行性与发版排期 |
 | [release-checklist.md](release-checklist.md) | 发布前验证、真实账户试点门槛、发布记录 |
 
 ## 设计与参考

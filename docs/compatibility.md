@@ -27,7 +27,7 @@ The project still expects an existing Mi Fitness `user_id` and `passToken` and d
 
 项目仍需要已有的 `user_id` 和 `passToken`，**不提供一键小米账号授权，也没有经本轮验证的凭证获取向导**。本地 Web「设置」页可以验证并保存你自己取得的凭证，但不会抓取小米登录结果。如果尚未通过自己理解并信任的方法取得凭证，先停留在合成演示；不要为了试用，向陌生网站、托管代理或维护者提供账号密码和 Token。
 
-If you already have authorized credentials, use interactive `mi-fitness-bridge setup` or the loopback web Settings page; never pass tokens as command-line arguments. `doctor` may contact Xiaomi when credentials are configured. All tests and public bug reports must use synthetic or mocked data.
+If you already have authorized credentials, use interactive `mi-fitness-bridge setup` or the loopback web Settings page; never pass tokens as command-line arguments. The Settings page also has an **experimental QR sign-in** flow; Xiaomi may reject it (for example `70036`) because it is unofficial and subject to risk control. Use whole-cookie paste as the fallback. `doctor` may contact Xiaomi when credentials are configured. All tests and public bug reports must use synthetic or mocked data.
 
 ## Report compatibility without exposing data / 安全反馈兼容性
 

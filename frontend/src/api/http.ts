@@ -149,6 +149,24 @@ export function createSettingsHttpApi(baseUrl: string): SettingsApi {
         body: JSON.stringify(payload),
       })
     },
+    startQrLogin() {
+      return request('/settings/account/qr', {
+        method: 'POST',
+        headers: { 'X-Mi-Fitness-Confirm': 'settings' },
+      })
+    },
+    getQrLoginStatus(sessionId: string) {
+      return request(`/settings/account/qr/${encodeURIComponent(sessionId)}`)
+    },
+    cancelQrLogin(sessionId: string) {
+      return request(
+        `/settings/account/qr/${encodeURIComponent(sessionId)}/cancel`,
+        {
+          method: 'POST',
+          headers: { 'X-Mi-Fitness-Confirm': 'settings' },
+        },
+      )
+    },
     getCoach() {
       return request('/settings/coach')
     },

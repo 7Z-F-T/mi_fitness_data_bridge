@@ -838,6 +838,21 @@ export const mockSettingsApi: SettingsApi = {
       new Error('演示数据模式不支持保存凭证；请启动本地 API 后重试。'),
     )
   },
+  startQrLogin() {
+    return Promise.reject(
+      new Error('演示数据模式不支持扫码登录；请启动本地 API 后重试。'),
+    )
+  },
+  getQrLoginStatus() {
+    return Promise.reject(
+      new Error('演示数据模式不支持扫码登录；请启动本地 API 后重试。'),
+    )
+  },
+  cancelQrLogin() {
+    return Promise.reject(
+      new Error('演示数据模式不支持扫码登录；请启动本地 API 后重试。'),
+    )
+  },
   getCoach() {
     return delay({
       enabled: false,
