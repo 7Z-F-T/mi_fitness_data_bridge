@@ -633,464 +633,466 @@ async function saveCoach() {
 </script>
 
 <template>
-  <section class="page-heading">
-    <div>
-      <p class="eyebrow">{{ t('nav.settings') }}</p>
-      <h1>{{ t('settings.title') }}</h1>
-      <p>{{ t('settings.subtitle') }}</p>
-    </div>
-    <span v-if="isMockApi" class="badge demo-badge">{{ t('settings.demo') }}</span>
-  </section>
-
-  <div v-if="isMockApi" class="settings-notice">
-    {{ t('settings.demoNotice') }}
-  </div>
-
-  <p v-if="loading" class="local-note">{{ t('common.loading') }}</p>
-  <p v-else-if="loadError" class="local-note error-text">{{ loadError }}</p>
-
-  <template v-else>
-    <section class="settings-card card">
-      <div class="settings-head">
-        <span class="settings-icon"><Database :size="20" /></span>
-        <div>
-          <h2>{{ t('settings.databaseTitle') }}</h2>
-          <p class="muted">{{ t('settings.databaseIntro') }}</p>
-        </div>
-        <span
-          class="badge"
-          :class="{ 'badge-ok': databaseStore.database?.state === 'ready' }"
-        >
-          {{ databaseStateLabel }}
-        </span>
+  <div class="container">
+    <section class="page-heading">
+      <div>
+        <p class="eyebrow">{{ t('nav.settings') }}</p>
+        <h1>{{ t('settings.title') }}</h1>
+        <p>{{ t('settings.subtitle') }}</p>
       </div>
-
-      <p v-if="databaseStore.loading" class="local-note">
-        {{ t('settings.databaseLoading') }}
-      </p>
-      <p
-        v-else-if="databaseStore.error && !databaseStore.database"
-        class="local-note error-text"
-      >
-        {{ databaseStore.error || t('settings.databaseUnavailable') }}
-      </p>
-
-      <dl v-if="databaseStore.database" class="status-grid">
-        <div class="span-2">
-          <dt>{{ t('settings.databasePath') }}</dt>
-          <dd class="database-path">{{ databaseStore.database.path }}</dd>
-        </div>
-        <div>
-          <dt>{{ t('settings.databaseSource') }}</dt>
-          <dd>{{ databaseSourceLabel }}</dd>
-        </div>
-        <div>
-          <dt>{{ t('settings.databaseData') }}</dt>
-          <dd>
-            {{
-              databaseStore.database?.hasData
-                ? t('settings.databaseHasData')
-                : t('settings.databaseNoData')
-            }}
-          </dd>
-        </div>
-      </dl>
-
-      <p
-        v-if="databaseStore.database?.state === 'invalid'"
-        class="local-note error-text"
-      >
-        {{ t('settings.databaseInvalid') }}
-      </p>
-      <p
-        v-if="databaseStore.database && !databaseStore.database.canSwitch"
-        class="local-note warning-text"
-      >
-        {{ t('settings.databaseLocked') }}
-      </p>
-
-      <div v-if="databaseStore.database?.canInitialize" class="form-actions">
-        <button
-          type="button"
-          class="ghost-button"
-          :disabled="databaseInitializeDisabled"
-          @click="initializeDatabase"
-        >
-          <Database :size="15" />
-          {{
-            databaseStore.busy
-              ? t('settings.databaseInitializing')
-              : t('settings.databaseInitialize')
-          }}
-        </button>
-      </div>
-
-      <form class="settings-form" @submit.prevent="switchDatabase">
-        <label class="span-2">
-          {{ t('settings.databaseSwitchLabel') }}
-          <input
-            v-model="databasePathInput"
-            :disabled="
-              !databaseStore.database?.canSwitch || databaseStore.busy
-            "
-            spellcheck="false"
-          />
-        </label>
-        <div class="form-actions">
-          <button
-            class="primary-button"
-            type="submit"
-            :disabled="databaseSubmitDisabled"
-          >
-            <FolderOpen :size="15" />
-            {{ t('settings.databaseSwitch') }}
-          </button>
-        </div>
-      </form>
-
-      <p class="local-note">{{ t('settings.databaseSwitchHint') }}</p>
-      <p v-if="databaseMessage" class="local-note success-text">
-        {{ databaseMessage }}
-      </p>
-      <p v-if="databaseError" class="local-note error-text">
-        {{ databaseError }}
-      </p>
+      <span v-if="isMockApi" class="badge demo-badge">{{ t('settings.demo') }}</span>
     </section>
 
-    <section class="settings-card card">
-      <div class="settings-head">
-        <span class="settings-icon"><ShieldCheck :size="20" /></span>
-        <div>
-          <h2>{{ t('settings.accountTitle') }}</h2>
-          <p class="muted">{{ t('settings.accountIntro') }}</p>
-        </div>
-        <span class="badge" :class="{ 'badge-ok': account?.configured }">
-          {{
-            account?.configured
-              ? t('settings.accountConfigured')
-              : t('settings.accountMissing')
-          }}
-        </span>
-      </div>
+    <div v-if="isMockApi" class="settings-notice">
+      {{ t('settings.demoNotice') }}
+    </div>
 
-      <dl class="status-grid">
-        <div>
-          <dt>{{ t('settings.accountUser') }}</dt>
-          <dd>{{ account?.userIdMasked ?? '—' }}</dd>
-        </div>
-        <div>
-          <dt>{{ t('settings.accountRegion') }}</dt>
-          <dd>{{ account?.region ?? '—' }}</dd>
-        </div>
-        <div>
-          <dt>{{ t('settings.accountMode') }}</dt>
-          <dd>{{ account?.mode ?? '—' }}</dd>
-        </div>
-      </dl>
+    <p v-if="loading" class="local-note">{{ t('common.loading') }}</p>
+    <p v-else-if="loadError" class="local-note error-text">{{ loadError }}</p>
 
-      <p v-if="account?.keyringWarning" class="local-note error-text">
-        {{ account.keyringWarning }}
-      </p>
-
-      <form class="settings-form" @submit.prevent="saveAccount">
-        <div class="field span-2">
-          <label for="account-cookie">{{ t('settings.cookiePasteLabel') }}</label>
-          <textarea
-            id="account-cookie"
-            v-model="cookieInput"
-            rows="2"
-            spellcheck="false"
-            :placeholder="t('settings.cookiePastePlaceholder')"
-            @paste="onCookiePaste"
-          ></textarea>
-          <div class="cookie-parse-actions">
-            <button
-              type="button"
-              class="ghost-button"
-              :disabled="!cookieInput.trim()"
-              @click="parseCookieInput"
-            >
-              {{ t('settings.cookieParse') }}
-            </button>
-            <span class="local-note">{{ t('settings.cookiePasteHint') }}</span>
+    <template v-else>
+      <section class="settings-card card">
+        <div class="settings-head">
+          <span class="settings-icon"><Database :size="20" /></span>
+          <div>
+            <h2>{{ t('settings.databaseTitle') }}</h2>
+            <p class="muted">{{ t('settings.databaseIntro') }}</p>
           </div>
-          <p v-if="cookieMessage" class="local-note success-text">
-            {{ cookieMessage }}
-          </p>
-          <p v-if="cookieError" class="local-note error-text">
-            {{ cookieError }}
-          </p>
+          <span
+            class="badge"
+            :class="{ 'badge-ok': databaseStore.database?.state === 'ready' }"
+          >
+            {{ databaseStateLabel }}
+          </span>
         </div>
 
-        <label>
-          {{ t('settings.userId') }}
-          <input
-            v-model="accountForm.userId"
-            autocomplete="off"
-            spellcheck="false"
-            maxlength="128"
-            :placeholder="
-              account?.userIdMasked
-                ? t('settings.userIdKeep')
-                : t('settings.userIdPlaceholder')
-            "
-          />
-        </label>
-        <label>
-          {{ t('settings.passToken') }}
-          <input
-            v-model="accountForm.passToken"
-            type="password"
-            autocomplete="off"
-            spellcheck="false"
-            maxlength="4096"
-            required
-          />
-        </label>
-        <label>
-          {{ t('settings.region') }}
-          <input v-model="accountForm.region" maxlength="16" placeholder="cn" />
-        </label>
-        <div class="form-actions">
-          <button
-            class="primary-button"
-            type="submit"
-            :disabled="accountSubmitDisabled"
-          >
-            <LogIn :size="15" />
-            {{ accountBusy ? t('settings.loggingIn') : t('settings.login') }}
-          </button>
-          <a
-            class="ghost-button"
-            :href="xiaomiLoginUrl"
-            target="_blank"
-            rel="noreferrer"
-          >
-            <ExternalLink :size="14" />
-            {{ t('settings.openXiaomi') }}
-          </a>
+        <p v-if="databaseStore.loading" class="local-note">
+          {{ t('settings.databaseLoading') }}
+        </p>
+        <p
+          v-else-if="databaseStore.error && !databaseStore.database"
+          class="local-note error-text"
+        >
+          {{ databaseStore.error || t('settings.databaseUnavailable') }}
+        </p>
+
+        <dl v-if="databaseStore.database" class="status-grid">
+          <div class="span-2">
+            <dt>{{ t('settings.databasePath') }}</dt>
+            <dd class="database-path">{{ databaseStore.database.path }}</dd>
+          </div>
+          <div>
+            <dt>{{ t('settings.databaseSource') }}</dt>
+            <dd>{{ databaseSourceLabel }}</dd>
+          </div>
+          <div>
+            <dt>{{ t('settings.databaseData') }}</dt>
+            <dd>
+              {{
+                databaseStore.database?.hasData
+                  ? t('settings.databaseHasData')
+                  : t('settings.databaseNoData')
+              }}
+            </dd>
+          </div>
+        </dl>
+
+        <p
+          v-if="databaseStore.database?.state === 'invalid'"
+          class="local-note error-text"
+        >
+          {{ t('settings.databaseInvalid') }}
+        </p>
+        <p
+          v-if="databaseStore.database && !databaseStore.database.canSwitch"
+          class="local-note warning-text"
+        >
+          {{ t('settings.databaseLocked') }}
+        </p>
+
+        <div v-if="databaseStore.database?.canInitialize" class="form-actions">
           <button
             type="button"
             class="ghost-button"
-            :disabled="isMockApi || qrBusy || Boolean(qrSessionId)"
-            @click="startQrLogin"
+            :disabled="databaseInitializeDisabled"
+            @click="initializeDatabase"
           >
-            <QrCode :size="15" />
-            {{ qrBusy ? t('settings.qrStarting') : t('settings.qrLogin') }}
+            <Database :size="15" />
+            {{
+              databaseStore.busy
+                ? t('settings.databaseInitializing')
+                : t('settings.databaseInitialize')
+            }}
           </button>
         </div>
-      </form>
 
-      <div v-if="qrSessionId" class="qr-panel">
-        <div class="qr-head">
-          <strong>{{ t('settings.qrTitle') }}</strong>
-          <span class="badge">{{ t('settings.experimental') }}</span>
-        </div>
-        <img
-          v-if="qrImage"
-          class="qr-image"
-          :src="qrImage"
-          :alt="t('settings.qrAlt')"
-        />
-        <p class="local-note">{{ qrMessage || t('settings.qrHint') }}</p>
-        <p v-if="qrExpiresLabel" class="local-note">
-          {{ t('settings.qrExpires', { time: qrExpiresLabel }) }}
+        <form class="settings-form" @submit.prevent="switchDatabase">
+          <label class="span-2">
+            {{ t('settings.databaseSwitchLabel') }}
+            <input
+              v-model="databasePathInput"
+              :disabled="
+                !databaseStore.database?.canSwitch || databaseStore.busy
+              "
+              spellcheck="false"
+            />
+          </label>
+          <div class="form-actions">
+            <button
+              class="primary-button"
+              type="submit"
+              :disabled="databaseSubmitDisabled"
+            >
+              <FolderOpen :size="15" />
+              {{ t('settings.databaseSwitch') }}
+            </button>
+          </div>
+        </form>
+
+        <p class="local-note">{{ t('settings.databaseSwitchHint') }}</p>
+        <p v-if="databaseMessage" class="local-note success-text">
+          {{ databaseMessage }}
         </p>
-        <p class="local-note warning-text">{{ t('settings.qrRiskHint') }}</p>
-        <button type="button" class="ghost-button" @click="cancelQrLogin">
-          {{ t('settings.qrCancel') }}
-        </button>
-      </div>
+        <p v-if="databaseError" class="local-note error-text">
+          {{ databaseError }}
+        </p>
+      </section>
 
-      <p class="local-note">{{ t('settings.howTo') }}</p>
-      <p v-if="qrMessage && !qrSessionId" class="local-note success-text">
-        {{ qrMessage }}
-      </p>
-      <p v-if="qrError" class="local-note error-text">{{ qrError }}</p>
-      <p v-if="qrErrorCode" class="local-note error-meta">
-        <code>{{ qrErrorCode }}</code>
-      </p>
-      <p v-if="accountMessage" class="local-note success-text">
-        {{ accountMessage }}
-      </p>
-      <p v-if="accountError" class="local-note error-text">{{ accountError }}</p>
-      <p v-if="accountErrorCode" class="local-note error-meta">
-        <code>{{ accountErrorCode }}</code>
-        <span v-if="accountRequestId">
-          · requestId {{ accountRequestId }}
-        </span>
-      </p>
-      <ul v-if="accountErrorCode === 'ACCOUNT_LOGIN_FAILED'" class="error-hints">
-        <li>{{ t('settings.accountHint1') }}</li>
-        <li>{{ t('settings.accountHint2') }}</li>
-        <li>{{ t('settings.accountHint3') }}</li>
-      </ul>
-    </section>
-
-    <section class="settings-card card">
-      <div class="settings-head">
-        <span class="settings-icon"><Sparkles :size="20" /></span>
-        <div>
-          <h2>{{ t('settings.coachTitle') }}</h2>
-          <p class="muted">{{ t('settings.coachIntro') }}</p>
+      <section class="settings-card card">
+        <div class="settings-head">
+          <span class="settings-icon"><ShieldCheck :size="20" /></span>
+          <div>
+            <h2>{{ t('settings.accountTitle') }}</h2>
+            <p class="muted">{{ t('settings.accountIntro') }}</p>
+          </div>
+          <span class="badge" :class="{ 'badge-ok': account?.configured }">
+            {{
+              account?.configured
+                ? t('settings.accountConfigured')
+                : t('settings.accountMissing')
+            }}
+          </span>
         </div>
-        <span class="badge" :class="{ 'badge-ok': coach?.enabled }">
-          {{ coach?.enabled ? t('settings.coachOn') : t('settings.coachOff') }}
-        </span>
-      </div>
 
-      <div class="status-chips">
-        <span class="badge" :class="{ 'badge-ok': coach?.keyConfigured }">
-          <KeyRound :size="13" />
-          {{
-            coach?.keyConfigured
-              ? t('settings.keyConfigured')
-              : t('settings.keyMissing')
-          }}
-        </span>
-        <span class="badge">
-          {{ coach?.endpointKind === 'local' ? 'local' : 'remote' }}
-        </span>
-        <span class="badge" :class="{ 'badge-ok': coach?.consentSatisfied }">
-          {{
-            coach?.consentSatisfied
-              ? t('settings.consentRecorded')
-              : t('settings.consentMissing')
-          }}
-        </span>
-      </div>
+        <dl class="status-grid">
+          <div>
+            <dt>{{ t('settings.accountUser') }}</dt>
+            <dd>{{ account?.userIdMasked ?? '—' }}</dd>
+          </div>
+          <div>
+            <dt>{{ t('settings.accountRegion') }}</dt>
+            <dd>{{ account?.region ?? '—' }}</dd>
+          </div>
+          <div>
+            <dt>{{ t('settings.accountMode') }}</dt>
+            <dd>{{ account?.mode ?? '—' }}</dd>
+          </div>
+        </dl>
 
-      <form class="settings-form" @submit.prevent="saveCoach">
-        <label class="checkbox-row checkbox-full">
-          <input v-model="coachForm.enabled" type="checkbox" />
-          <span>{{ t('settings.coachEnabled') }}</span>
-        </label>
+        <p v-if="account?.keyringWarning" class="local-note error-text">
+          {{ account.keyringWarning }}
+        </p>
 
-        <label>
-          {{ t('settings.provider') }}
-          <select v-model="coachForm.provider">
-            <option value="anthropic">anthropic</option>
-            <option value="openai_compatible">openai_compatible</option>
-          </select>
-        </label>
-        <label>
-          {{ t('settings.model') }}
-          <input v-model="coachForm.model" maxlength="200" required />
-        </label>
-        <label v-if="coachForm.provider === 'openai_compatible'" class="span-2">
-          {{ t('settings.baseUrl') }}
-          <input
-            v-model="coachForm.baseUrl"
-            placeholder="https://api.example.com/v1 或 http://127.0.0.1:11434/v1"
-            maxlength="500"
+        <form class="settings-form" @submit.prevent="saveAccount">
+          <div class="field span-2">
+            <label for="account-cookie">{{ t('settings.cookiePasteLabel') }}</label>
+            <textarea
+              id="account-cookie"
+              v-model="cookieInput"
+              rows="2"
+              spellcheck="false"
+              :placeholder="t('settings.cookiePastePlaceholder')"
+              @paste="onCookiePaste"
+            ></textarea>
+            <div class="cookie-parse-actions">
+              <button
+                type="button"
+                class="ghost-button"
+                :disabled="!cookieInput.trim()"
+                @click="parseCookieInput"
+              >
+                {{ t('settings.cookieParse') }}
+              </button>
+              <span class="local-note">{{ t('settings.cookiePasteHint') }}</span>
+            </div>
+            <p v-if="cookieMessage" class="local-note success-text">
+              {{ cookieMessage }}
+            </p>
+            <p v-if="cookieError" class="local-note error-text">
+              {{ cookieError }}
+            </p>
+          </div>
+
+          <label>
+            {{ t('settings.userId') }}
+            <input
+              v-model="accountForm.userId"
+              autocomplete="off"
+              spellcheck="false"
+              maxlength="128"
+              :placeholder="
+                account?.userIdMasked
+                  ? t('settings.userIdKeep')
+                  : t('settings.userIdPlaceholder')
+              "
+            />
+          </label>
+          <label>
+            {{ t('settings.passToken') }}
+            <input
+              v-model="accountForm.passToken"
+              type="password"
+              autocomplete="off"
+              spellcheck="false"
+              maxlength="4096"
+              required
+            />
+          </label>
+          <label>
+            {{ t('settings.region') }}
+            <input v-model="accountForm.region" maxlength="16" placeholder="cn" />
+          </label>
+          <div class="form-actions">
+            <button
+              class="primary-button"
+              type="submit"
+              :disabled="accountSubmitDisabled"
+            >
+              <LogIn :size="15" />
+              {{ accountBusy ? t('settings.loggingIn') : t('settings.login') }}
+            </button>
+            <a
+              class="ghost-button"
+              :href="xiaomiLoginUrl"
+              target="_blank"
+              rel="noreferrer"
+            >
+              <ExternalLink :size="14" />
+              {{ t('settings.openXiaomi') }}
+            </a>
+            <button
+              type="button"
+              class="ghost-button"
+              :disabled="isMockApi || qrBusy || Boolean(qrSessionId)"
+              @click="startQrLogin"
+            >
+              <QrCode :size="15" />
+              {{ qrBusy ? t('settings.qrStarting') : t('settings.qrLogin') }}
+            </button>
+          </div>
+        </form>
+
+        <div v-if="qrSessionId" class="qr-panel">
+          <div class="qr-head">
+            <strong>{{ t('settings.qrTitle') }}</strong>
+            <span class="badge">{{ t('settings.experimental') }}</span>
+          </div>
+          <img
+            v-if="qrImage"
+            class="qr-image"
+            :src="qrImage"
+            :alt="t('settings.qrAlt')"
           />
-        </label>
-        <label class="span-2">
-          {{ t('settings.apiKey') }}
-          <input
-            v-model="coachForm.apiKey"
-            type="password"
-            autocomplete="off"
-            spellcheck="false"
-            maxlength="4096"
-            :placeholder="
+          <p class="local-note">{{ qrMessage || t('settings.qrHint') }}</p>
+          <p v-if="qrExpiresLabel" class="local-note">
+            {{ t('settings.qrExpires', { time: qrExpiresLabel }) }}
+          </p>
+          <p class="local-note warning-text">{{ t('settings.qrRiskHint') }}</p>
+          <button type="button" class="ghost-button" @click="cancelQrLogin">
+            {{ t('settings.qrCancel') }}
+          </button>
+        </div>
+
+        <p class="local-note">{{ t('settings.howTo') }}</p>
+        <p v-if="qrMessage && !qrSessionId" class="local-note success-text">
+          {{ qrMessage }}
+        </p>
+        <p v-if="qrError" class="local-note error-text">{{ qrError }}</p>
+        <p v-if="qrErrorCode" class="local-note error-meta">
+          <code>{{ qrErrorCode }}</code>
+        </p>
+        <p v-if="accountMessage" class="local-note success-text">
+          {{ accountMessage }}
+        </p>
+        <p v-if="accountError" class="local-note error-text">{{ accountError }}</p>
+        <p v-if="accountErrorCode" class="local-note error-meta">
+          <code>{{ accountErrorCode }}</code>
+          <span v-if="accountRequestId">
+            · requestId {{ accountRequestId }}
+          </span>
+        </p>
+        <ul v-if="accountErrorCode === 'ACCOUNT_LOGIN_FAILED'" class="error-hints">
+          <li>{{ t('settings.accountHint1') }}</li>
+          <li>{{ t('settings.accountHint2') }}</li>
+          <li>{{ t('settings.accountHint3') }}</li>
+        </ul>
+      </section>
+
+      <section class="settings-card card">
+        <div class="settings-head">
+          <span class="settings-icon"><Sparkles :size="20" /></span>
+          <div>
+            <h2>{{ t('settings.coachTitle') }}</h2>
+            <p class="muted">{{ t('settings.coachIntro') }}</p>
+          </div>
+          <span class="badge" :class="{ 'badge-ok': coach?.enabled }">
+            {{ coach?.enabled ? t('settings.coachOn') : t('settings.coachOff') }}
+          </span>
+        </div>
+
+        <div class="status-chips">
+          <span class="badge" :class="{ 'badge-ok': coach?.keyConfigured }">
+            <KeyRound :size="13" />
+            {{
               coach?.keyConfigured
-                ? t('settings.apiKeyKeep')
-                : t('settings.apiKeyPlaceholder')
-            "
-          />
-        </label>
-        <label class="checkbox-row checkbox-full">
-          <input
-            v-model="coachForm.clearApiKey"
-            type="checkbox"
-            :disabled="!coach?.keyConfigured"
-          />
-          <span>{{ t('settings.clearKey') }}</span>
-        </label>
-
-        <label>
-          {{ t('settings.language') }}
-          <select v-model="coachForm.language">
-            <option value="zh-CN">中文</option>
-            <option value="en">English</option>
-          </select>
-        </label>
-        <label>
-          {{ t('settings.profileWeeks') }}
-          <input
-            v-model.number="coachForm.profileWeeks"
-            type="number"
-            min="4"
-            max="52"
-          />
-        </label>
-        <label>
-          {{ t('settings.planWeeks') }}
-          <input
-            v-model.number="coachForm.defaultPlanWeeks"
-            type="number"
-            min="4"
-            max="24"
-          />
-        </label>
-        <label class="checkbox-row checkbox-full">
-          <input v-model="coachForm.allowDeterministicFallback" type="checkbox" />
-          <span>{{ t('settings.fallback') }}</span>
-        </label>
-
-        <label
-          v-if="coachForm.enabled && formEndpointKind === 'remote'"
-          class="checkbox-row checkbox-full consent-row"
-        >
-          <input v-model="coachForm.consent" type="checkbox" />
-          <span>{{ t('settings.consent') }}</span>
-        </label>
-        <p
-          v-if="coachForm.enabled && formEndpointKind === 'remote'"
-          class="local-note span-2"
-        >
-          {{ t('settings.consentHint') }}
-        </p>
-        <p
-          v-else-if="coachForm.enabled && formEndpointKind === 'local'"
-          class="local-note span-2"
-        >
-          {{ t('settings.localHint') }}
-        </p>
-
-        <p
-          v-if="coachForm.provider === 'anthropic' && coach && !coach.anthropicExtraAvailable"
-          class="local-note error-text span-2"
-        >
-          {{ t('settings.anthropicMissing') }}
-        </p>
-
-        <div class="form-actions span-2">
-          <button
-            class="primary-button"
-            type="submit"
-            :disabled="coachSubmitDisabled"
-          >
-            <Save :size="15" />
-            {{ coachBusy ? t('settings.saving') : t('settings.save') }}
-          </button>
-          <span class="local-note">{{ t('settings.keyringNote') }}</span>
+                ? t('settings.keyConfigured')
+                : t('settings.keyMissing')
+            }}
+          </span>
+          <span class="badge">
+            {{ coach?.endpointKind === 'local' ? 'local' : 'remote' }}
+          </span>
+          <span class="badge" :class="{ 'badge-ok': coach?.consentSatisfied }">
+            {{
+              coach?.consentSatisfied
+                ? t('settings.consentRecorded')
+                : t('settings.consentMissing')
+            }}
+          </span>
         </div>
-      </form>
 
-      <p v-if="coachMessage" class="local-note success-text">
-        {{ coachMessage }}
-      </p>
-      <p v-if="coachError" class="local-note error-text">{{ coachError }}</p>
-      <p v-if="coachErrorCode" class="local-note error-meta">
-        <code>{{ coachErrorCode }}</code>
-        <span v-if="coachRequestId">
-          · requestId {{ coachRequestId }}
-        </span>
-      </p>
-    </section>
-  </template>
+        <form class="settings-form" @submit.prevent="saveCoach">
+          <label class="checkbox-row checkbox-full">
+            <input v-model="coachForm.enabled" type="checkbox" />
+            <span>{{ t('settings.coachEnabled') }}</span>
+          </label>
+
+          <label>
+            {{ t('settings.provider') }}
+            <select v-model="coachForm.provider">
+              <option value="anthropic">anthropic</option>
+              <option value="openai_compatible">openai_compatible</option>
+            </select>
+          </label>
+          <label>
+            {{ t('settings.model') }}
+            <input v-model="coachForm.model" maxlength="200" required />
+          </label>
+          <label v-if="coachForm.provider === 'openai_compatible'" class="span-2">
+            {{ t('settings.baseUrl') }}
+            <input
+              v-model="coachForm.baseUrl"
+              placeholder="https://api.example.com/v1 或 http://127.0.0.1:11434/v1"
+              maxlength="500"
+            />
+          </label>
+          <label class="span-2">
+            {{ t('settings.apiKey') }}
+            <input
+              v-model="coachForm.apiKey"
+              type="password"
+              autocomplete="off"
+              spellcheck="false"
+              maxlength="4096"
+              :placeholder="
+                coach?.keyConfigured
+                  ? t('settings.apiKeyKeep')
+                  : t('settings.apiKeyPlaceholder')
+              "
+            />
+          </label>
+          <label class="checkbox-row checkbox-full">
+            <input
+              v-model="coachForm.clearApiKey"
+              type="checkbox"
+              :disabled="!coach?.keyConfigured"
+            />
+            <span>{{ t('settings.clearKey') }}</span>
+          </label>
+
+          <label>
+            {{ t('settings.language') }}
+            <select v-model="coachForm.language">
+              <option value="zh-CN">中文</option>
+              <option value="en">English</option>
+            </select>
+          </label>
+          <label>
+            {{ t('settings.profileWeeks') }}
+            <input
+              v-model.number="coachForm.profileWeeks"
+              type="number"
+              min="4"
+              max="52"
+            />
+          </label>
+          <label>
+            {{ t('settings.planWeeks') }}
+            <input
+              v-model.number="coachForm.defaultPlanWeeks"
+              type="number"
+              min="4"
+              max="24"
+            />
+          </label>
+          <label class="checkbox-row checkbox-full">
+            <input v-model="coachForm.allowDeterministicFallback" type="checkbox" />
+            <span>{{ t('settings.fallback') }}</span>
+          </label>
+
+          <label
+            v-if="coachForm.enabled && formEndpointKind === 'remote'"
+            class="checkbox-row checkbox-full consent-row"
+          >
+            <input v-model="coachForm.consent" type="checkbox" />
+            <span>{{ t('settings.consent') }}</span>
+          </label>
+          <p
+            v-if="coachForm.enabled && formEndpointKind === 'remote'"
+            class="local-note span-2"
+          >
+            {{ t('settings.consentHint') }}
+          </p>
+          <p
+            v-else-if="coachForm.enabled && formEndpointKind === 'local'"
+            class="local-note span-2"
+          >
+            {{ t('settings.localHint') }}
+          </p>
+
+          <p
+            v-if="coachForm.provider === 'anthropic' && coach && !coach.anthropicExtraAvailable"
+            class="local-note error-text span-2"
+          >
+            {{ t('settings.anthropicMissing') }}
+          </p>
+
+          <div class="form-actions span-2">
+            <button
+              class="primary-button"
+              type="submit"
+              :disabled="coachSubmitDisabled"
+            >
+              <Save :size="15" />
+              {{ coachBusy ? t('settings.saving') : t('settings.save') }}
+            </button>
+            <span class="local-note">{{ t('settings.keyringNote') }}</span>
+          </div>
+        </form>
+
+        <p v-if="coachMessage" class="local-note success-text">
+          {{ coachMessage }}
+        </p>
+        <p v-if="coachError" class="local-note error-text">{{ coachError }}</p>
+        <p v-if="coachErrorCode" class="local-note error-meta">
+          <code>{{ coachErrorCode }}</code>
+          <span v-if="coachRequestId">
+            · requestId {{ coachRequestId }}
+          </span>
+        </p>
+      </section>
+    </template>
+  </div>
 </template>
 
 <style scoped>
