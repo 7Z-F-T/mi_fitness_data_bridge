@@ -13,7 +13,7 @@ Before submitting:
 
 ```bash
 python -m pytest -q -p no:cacheprovider
-python -m ruff check src tests scripts
+python -m ruff check src tests scripts packaging
 ```
 
 Compatibility reports should state device model, account region, date range, available data types, and a redacted error message.

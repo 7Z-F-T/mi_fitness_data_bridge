@@ -2,22 +2,26 @@
 
 > 目标：把「Python 后端 + 本地 Web 前端 + SQLite 缓存 + 可选 AI/MCP」打包成桌面/移动端可安装产物。所有平台都保持本地优先：只监听回环地址、凭证进系统钥匙串、无遥测、无托管服务。
 >
-> **状态：方案文档，尚未提交打包脚本或发布 CI。** 文中的 `packaging/`、`.github/workflows/release.yml` 是 Phase 1 的落地位置；当前仓库还没有这些文件。
+> **状态（2026-11-28）：Phase 1 已落地。** 仓库已包含 `desktop` 命令、FastAPI 静态托管、`packaging/pyinstaller/mi-fitness-bridge.spec`、三平台 Release CI、版本一致性检查、发布说明提取和 `SHA256SUMS.txt`。
+>
+> 尚未实现：Windows MSI/Inno Setup、Linux `.deb`、代码签名/公证（需要证书 secrets）、pywebview/Tauri 原生壳、自动更新；Android 仍只保留第 7 节的可行性说明，不发布 APK。
 
 ## 1. 总体架构
 
 当前是「Python 服务 + 浏览器前端」的结构。打包时不要把它改成云端服务，推荐两种桌面壳：
 
-### 方案 A：FastAPI 直接托管前端（推荐，先做）
+### 方案 A：FastAPI 直接托管前端（已实现）
 
-- 构建 `frontend/dist` 并在 FastAPI 中挂载为静态站点（例如 `/`，保留 `/api` 路由）。
-- 新增命令 `mi-fitness-bridge desktop`：
-  1. 选一个空闲的回环端口（默认 8765，被占用则换）；
+- 后端查找 `frontend/dist` 并托管在 `/`，保留 `/api`、`/docs`、`/openapi.json`；SPA 路由（如 `/settings`）回退到 `index.html`。
+- `mi-fitness-bridge desktop`（`web/cli.py`）：
+  1. 预留一个回环监听 socket（默认 8765，被占用则用临时端口）；
   2. 启动 uvicorn，只绑定 `127.0.0.1`；
-  3. 用系统默认浏览器打开 `http://127.0.0.1:<port>/`；
-  4. 进程退出时关闭服务。
-- 产物体积小、无需 WebView 运行时；缺点是外观是浏览器标签页。
-- Vite 生产构建建议增加 `base: './'` 或由后端统一挂载路径；确保 SPA 路由回退不吞掉 `/api`。
+  3. 服务就绪后用系统默认浏览器打开 `http://127.0.0.1:<port>/`；
+  4. 前台运行，`Ctrl+C` 停止；支持 `--no-browser`、`--db`。
+- 产物体积小、无需 WebView 运行时；缺点是外观是浏览器标签页，且当前保留控制台窗口以便停止服务。
+- 前端构建保持默认 `base: '/'`（后端挂在根路径）；回退逻辑不吞掉 `/api`、`/docs`、`/openapi.json`。
+- 后端返回的 `index.html` 注入 `window.__MI_FITNESS_RUNTIME__={"apiBase":"/api"}`，前端优先使用同源 API；静态演示构建不注入，继续用合成数据。
+- 构建产物查找顺序：显式参数 > `MI_FITNESS_WEB_DIST` > PyInstaller `_MEIPASS`/可执行文件旁 > 仓库 `frontend/dist`。
 
 ### 方案 B：原生 WebView 壳（可选，后续）
 
@@ -42,6 +46,8 @@
 | Linux | 单目录二进制 | AppImage、`.deb`；可选 `.rpm`/Flatpak | PyInstaller + linuxdeploy/appimagetool + fpm | 在较老的发行版（Ubuntu 22.04）构建，保证 glibc 基线 |
 | Android | APK/AAB（可行性受限） | 应用商店/侧载 | Chaquopy 或 BeeWare（实验） | 见第 7 节；不建议本轮承诺完整 Android 客户端 |
 
+Phase 1 当前实际发布：Windows 单目录 zip、macOS 未签名 DMG（arm64/x86_64）、Linux x86_64 AppImage。MSI/Inno Setup、`.deb`、代码签名/公证为 Phase 2。
+
 ## 3. 通用构建步骤
 
 ```bash
@@ -49,23 +55,31 @@
 cd frontend
 pnpm install --frozen-lockfile
 pnpm build
+cd ..
 
 # 2) 后端依赖（按需包含 coach/web）
 pip install -e '.[coach,web]' pyinstaller
 
-# 3) PyInstaller（Phase 1 落地后）
+# 3) 生成图标（可选；缺失时 PyInstaller 使用默认图标）
+python scripts/generate_icons.py
+
+# 4) PyInstaller 单目录
 pyinstaller packaging/pyinstaller/mi-fitness-bridge.spec
+
+# 5) 本地验收
+mi-fitness-bridge desktop --no-browser
+dist/mi-fitness-bridge/mi-fitness-bridge desktop --no-browser  # Windows 为 .exe
 ```
 
-建议的 PyInstaller 要点：
+已实现的 PyInstaller 要点：
 
 - `--onedir` 优先：启动快、升级时可只替换目录；`--onefile` 仅用于便携版。
-- 收集 `uvicorn`、`fastapi`、`pydantic`、`keyring`、`cryptography`、`sqlite3`、`mcp`、可选 `anthropic`；按平台包含 keyring 后端（Windows/macOS/SecretService）。
-- 把 `frontend/dist` 作为 data 文件打进包，后端通过环境变量或打包资源路径定位。
+- 收集 `uvicorn`、`keyring.backends`、可选 `anthropic` 的动态子模块，并显式声明 `mcp.server`/`mcp.server.stdio`/`mcp.types`；不整体收集 `mcp`（会导入未安装的 `typer` 等可选 CLI 依赖）。
+- 把 `frontend/dist` 作为 data 文件打进包（`_internal/frontend/dist`），后端通过 `sys._MEIPASS` 定位。
 - 显式 `encoding="utf-8"` 的读写逻辑不变；打包后仍要验证中文路径/中文数据。
-- Windows 关闭控制台窗口：`console=False` 用于桌面模式，另保留 `mi-fitness-bridge.exe serve` 控制台入口；或提供 `--noconsole` 的独立 GUI 入口。
-- macOS 的 `LSMinimumSystemVersion`、图标、`Info.plist`；Linux 的 `.desktop` 文件和图标。
-- 用 `--collect-submodules keyring.backends` 避免运行时找不到钥匙串后端。
+- 当前 Phase 1 使用**单个控制台入口**：`desktop` 前台运行、`Ctrl+C` 停止，`serve`/`sync`/`export`/`coach` 复用同一 exe。`console=False` 的独立 GUI 入口需要托盘/窗口来退出，留到 Phase 3。
+- macOS 的 `LSMinimumSystemVersion`、`Info.plist` 和图标；Linux 的 `.desktop` 文件和图标均已接入。
+- MCP stdio 使用现有 `sys.stdin`/`sys.stdout` 的 `AsyncFile` 包装，避免 `mcp.server.stdio` 在 Windows 上替换并关闭标准缓冲区导致退出时出现伪异常。
 
 ## 4. Windows（exe / MSI）
 
@@ -75,12 +89,14 @@ pyinstaller packaging/pyinstaller/mi-fitness-bridge.spec
 pyinstaller packaging\pyinstaller\mi-fitness-bridge.spec
 ```
 
-- 输出 `dist\mi-fitness-bridge\mi-fitness-bridge.exe`（单目录）或单文件 exe。
-- 入口建议提供两个：
-  - `mi-fitness-bridge.exe desktop`：无控制台，启动服务并打开浏览器；
-  - `mi-fitness-bridge.exe serve`：保留控制台，用于 MCP stdio/调试。
+- 输出 `dist\mi-fitness-bridge\mi-fitness-bridge.exe` 单目录产物。
+- 当前使用一个控制台入口：
+  - 双击或**无参数运行**：启动 desktop 模式并打开浏览器；控制台保留用于 `Ctrl+C` 停止；
+  - `mi-fitness-bridge.exe serve`：MCP stdio/调试，同一 exe；
+  - 其他命令（`sync`、`export`、`coach` 等）保持不变。
+- Release CI 将整个目录打包为 `mi-fitness-bridge-<version>-windows-x64.zip`；单文件便携版和双入口（无控制台 desktop）留到后续阶段。
 
-### 4.2 MSI
+### 4.2 MSI（Phase 2，未实现）
 
 - 推荐 **WiX v4**（生成 MSI）或 **Inno Setup**（生成 exe 安装器，生态更简单）。
 - 默认按用户安装到 `%LOCALAPPDATA%\Programs\MiFitnessBridge`，避免管理员权限。
@@ -88,26 +104,26 @@ pyinstaller packaging\pyinstaller\mi-fitness-bridge.spec
 - 安装器只写程序文件；用户数据留在 `platformdirs` 目录，卸载时提示是否删除。
 - 卸载不删除钥匙串凭证；提供设置页「删除已保存 Key/账户」或文档说明手动清理。
 
-### 4.3 签名与 SmartScreen
+### 4.3 签名与 SmartScreen（Phase 2，未接入）
 
 - 使用 Authenticode 代码签名证书签 exe 和 MSI；时间戳服务器必须启用。
-- 无签名时 SmartScreen/杀软会拦截；在 README 提供 SHA256 和构建来源说明。
+- 无签名时 SmartScreen/杀软会拦截；Release 附 `SHA256SUMS.txt`，说明构建来源。
 - 不要为了绕过 SmartScreen 做“免杀”处理；这是安全产品，不是规避检测。
 
-### 4.4 构建机
+### 4.4 构建机（已实现）
 
-- GitHub Actions `windows-latest`；Python 3.11/3.12（按 CI 矩阵）。
-- 产物上传为 artifact；带 `SHA256SUMS.txt`。
+- GitHub Actions `windows-latest`，Python 3.12；`.github/workflows/release.yml` 由 `vX.Y.Z` tag 触发。
+- 产物上传为 artifact，最后由 release job 汇总并生成 `SHA256SUMS.txt`。
 
 ## 5. macOS（app / dmg）
 
 ### 5.1 构建
 
-- PyInstaller `--windowed` 生成 `.app`；`--osx-bundle-identifier` 固定为项目域名。
-- Apple Silicon 用 `macos-14`（arm64）；Intel 用 `macos-13`（x86_64）。分别构建并在文件名标注 `arm64`/`x86_64`；若依赖全部支持 universal2，可尝试 universal2。
-- 用 `create-dmg` 生成 DMG，内含 Applications 快捷方式。
+- PyInstaller spec 在 macOS 上通过 `BUNDLE` 生成 `Mi Fitness Bridge.app`，`bundle_identifier` 固定为 `io.github.shkyyy18.mi-fitness-data-bridge`。
+- Apple Silicon 用 `macos-15`（arm64；`macos-14` 已于 2026-11-02 退役）；Intel 用 `macos-15-intel`（x86_64，GitHub 托管的最后一个 Intel 镜像）。分别构建并在文件名标注 `arm64`/`x86_64`。
+- Release CI 用 `hdiutil` 生成未公证 DMG；带 Applications 快捷方式的 `create-dmg` 布局留到 Phase 2。
 
-### 5.2 签名与公证
+### 5.2 签名与公证（Phase 2，未接入）
 
 ```bash
 codesign --force --deep --options runtime --sign "Developer ID Application: ..." \
@@ -128,8 +144,8 @@ xcrun stapler staple "Mi Fitness Bridge.dmg"
 ### 6.1 构建
 
 - 在 **Ubuntu 22.04** 或更老的 glibc 环境构建 PyInstaller 产物；不要在滚动发行版上构建后声称兼容旧系统。
-- AppImage：`linuxdeploy` + `appimagetool`，包含 `.desktop`、图标、`AppRun`。
-- `.deb`：`fpm` 或 `dh_make`/`dpkg-deb`；依赖 `libsecret-1-0`（Secret Service）、`libfuse2`（AppImage 运行时）。
+- AppImage（已实现）：PyInstaller 目录 + `packaging/linux/AppRun` + `.desktop` + 生成的 PNG 图标，由 `appimagetool` 打包；CI 使用 `--appimage-extract-and-run`，不依赖 FUSE。
+- `.deb`（Phase 2，未实现）：`fpm` 或 `dh_make`/`dpkg-deb`；依赖 `libsecret-1-0`（Secret Service）、`libfuse2`（AppImage 运行时）。
 - `.rpm`/Flatpak 可选；Flatpak 需要 `--filesystem` 访问用户数据目录，注意沙箱与钥匙串权限。
 
 ### 6.2 钥匙串
@@ -140,7 +156,7 @@ xcrun stapler staple "Mi Fitness Bridge.dmg"
 
 ### 6.3 桌面集成
 
-- `.desktop`：`Exec=mi-fitness-bridge desktop`、`Terminal=false`、图标、类别 `Utility`。
+- `.desktop`：`Exec=mi-fitness-bridge desktop`、`Terminal=true`、图标、类别 `Utility;Sports;`。Phase 1 保留终端窗口，便于 `Ctrl+C` 停止本地服务；托盘/原生窗口后再改回 `Terminal=false`。
 - 默认浏览器打开本地页面；如果用户使用 Wayland，`webbrowser.open` 通常可用。
 
 ## 7. Android（APK/AAB）可行性
@@ -170,52 +186,57 @@ xcrun stapler staple "Mi Fitness Bridge.dmg"
 
 ## 8. CI/CD 与发版流程
 
-### 8.1 GitHub Actions 矩阵
+### 8.1 GitHub Actions 矩阵（已实现）
+
+`.github/workflows/release.yml` 由 tag `vX.Y.Z` 触发；它调用 `.github/workflows/ci.yml`（新增 `workflow_call`）先跑全量测试，再并行构建：
 
 | Job | Runner | 产物 |
 | --- | --- | --- |
-| test | ubuntu-latest，Python 3.11/3.12/3.13 | pytest、ruff |
-| frontend | ubuntu-latest + pnpm | `frontend/dist`、类型检查 |
-| windows | windows-latest | exe、MSI（可选签名） |
-| macos-arm64 | macos-14 | `.app`、DMG（签名+公证） |
-| macos-x86_64 | macos-13 | `.app`、DMG |
-| linux | ubuntu-22.04 | AppImage、deb |
-| release | ubuntu-latest | 汇总 artifact、SHA256SUMS、GitHub Release |
+| test | 复用 `ci.yml`（Python 3.11/3.12/3.13、minimum-mcp、coach、frontend） | pytest、ruff、类型检查 |
+| version | ubuntu-latest | 版本一致性 + tag 检查、`release-notes.md` |
+| frontend | ubuntu-latest + pnpm | `frontend/dist` artifact |
+| windows | windows-latest | `mi-fitness-bridge-<version>-windows-x64.zip`（PyInstaller 单目录） |
+| macos-arm64 | macos-15 | `mi-fitness-bridge-<version>-macos-arm64.dmg` |
+| macos-x86_64 | macos-15-intel | `mi-fitness-bridge-<version>-macos-x86_64.dmg` |
+| linux | ubuntu-22.04 | `mi-fitness-bridge-<version>-linux-x86_64.AppImage` |
+| release | ubuntu-latest | 汇总 artifact、`SHA256SUMS.txt`、GitHub Release |
 
-- 由 tag `vX.Y.Z` 触发；先跑全量测试，再构建各平台。
-- 构建前统一版本号：`pyproject.toml`、`src/mi_fitness_mcp/__init__.py`、`frontend/package.json`；CI 增加一致性检查。
-- Release 附件命名：`mi-fitness-bridge-<version>-windows-x64.exe`、`...-macos-arm64.dmg`、`...-linux-x86_64.AppImage`、`...-linux-amd64.deb`。
-- 生成 `SHA256SUMS.txt`；可选 GitHub artifact attestations / sigstore 签名。
-- 发布说明从 `CHANGELOG.md` 提取；明确“非官方/实验性”与 Android 暂不支持。
+- 构建前统一版本号：`pyproject.toml`、`src/mi_fitness_mcp/__init__.py`、`frontend/package.json`、`server.json`；`scripts/check_versions.py --tag ...` 在 version job 中强制检查。
+- 发布说明由 `scripts/release_notes.py` 从 `CHANGELOG.md` 提取，并自动附加“非官方/实验性”、Android 暂不支持、校验和提示。
+- Release job 使用 `gh release create/edit`；重复运行会覆盖附件并更新说明。
+- 生成 `SHA256SUMS.txt`；GitHub artifact attestations / sigstore 签名仍为可选后续项。
 
-### 8.2 签名 Secrets（按需）
+### 8.2 签名 Secrets（Phase 2，未接入）
 
 - Windows：`WINDOWS_CERT_PFX`、`WINDOWS_CERT_PASSWORD`。
 - macOS：`APPLE_CERT_P12`、`APPLE_CERT_PASSWORD`、`APPLE_ID`、`APPLE_TEAM_ID`、`APPLE_APP_PASSWORD`。
 - Linux 包签名（可选）：GPG key。
-- 没有签名 secrets 时构建未签名产物，并在 Release 说明中标注；不要让 CI 因缺少证书失败（用 `if` 条件）。
+- 当前 CI 产物未签名；接入时用 `if` 条件判断 secrets，缺少证书时构建未签名产物而不是失败，并在 Release 说明中标注。
 
 ### 8.3 版本与更新
 
 - v1 不做自动更新；提供下载页和手动升级说明。
+- 打 tag 前先把 `CHANGELOG.md` 的 `[Unreleased]` 提升为 `## [X.Y.Z] - YYYY-MM-DD`；否则 release job 会明确失败（避免发布说明为空）。
 - 数据库升级保持增量 `ALTER TABLE`；安装新版本不得删除数据库。
 - 卸载/升级前提示导出；钥匙串凭证不随卸载删除，提供清理命令/设置页操作。
 - 后续可评估 Tauri updater 或 Sparkle/WinSparkle；引入前必须做签名和回滚设计。
 
 ## 9. 打包后的功能验收清单
 
-- `desktop` 启动后只监听回环；非回环 `--host` 拒绝。
+- `desktop` 启动后只监听 `127.0.0.1`；`web` 的非回环 `--host` 仍被拒绝。
+- `desktop` 的默认端口被占用时自动改用空闲端口；`--no-browser` 可只启动服务。
 - 设置页可读账户状态；扫码、整段 Cookie、AI 配置均可用。
 - 扫码失败（风控）时提示回退；请求次数符合预算。
 - 钥匙串在 Windows/macOS/Linux 桌面环境可写；无钥匙串时明确报错，不落明文。
 - SQLite 数据库在平台数据目录；升级不丢数据；导出 UTF-8/BOM 正常。
-- MCP `serve` 仍可用（控制台入口）；同一数据库进程锁正常。
+- MCP `serve` 仍可用（控制台入口）；同一数据库进程锁正常；stdin EOF 退出时 stderr 无伪 traceback。
+- `frontend/dist` 被打进包，`/` 能加载看板，`/api`、`/docs`、`/openapi.json` 不被 SPA 回退吞掉。
 - 无遥测、无外部字体/地图/QR 服务；Electron/Tauri 如使用需自查网络请求。
-- 安装包签名/公证通过；SHA256 校验通过；README 说明实验性/非官方。
+- 当前产物未签名/未公证；`SHA256SUMS.txt` 可校验；README/Release 说明实验性/非官方。
 
 ## 10. 排期建议
 
-1. **Phase 1（本轮后续）**：FastAPI 托管前端 + `desktop` 命令 + PyInstaller 单目录；Windows exe、macOS app、Linux AppImage 三平台 CI。
-2. **Phase 2**：MSI/DMG/deb、代码签名与公证、版本一致性检查、校验和。
-3. **Phase 3**：可选 pywebview/Tauri 原生壳、自动更新。
+1. **Phase 1（已完成，2026-11-28）**：FastAPI 托管前端 + `desktop` 命令 + PyInstaller 单目录；Windows zip、macOS app/DMG、Linux AppImage 三平台 Release CI；版本检查、发布说明和校验和。
+2. **Phase 2**：MSI/Inno Setup、Linux `.deb`、代码签名与公证（需要证书 secrets）、带 Applications 快捷方式的 DMG。
+3. **Phase 3**：可选 pywebview/Tauri 原生壳（可去掉控制台窗口）、托盘、自动更新。
 4. **Phase 4（可选）**：Android Chaquopy 原型；不承诺发布日期，不进入核心发布门禁。

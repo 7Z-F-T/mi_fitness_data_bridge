@@ -172,7 +172,7 @@ async def test_main_releases_resources_on_failure(journal, monkeypatch, failure)
     )
 
     @asynccontextmanager
-    async def streams():
+    async def streams(*, stdin=None, stdout=None):
         yield None, None
 
     async def run(*args):

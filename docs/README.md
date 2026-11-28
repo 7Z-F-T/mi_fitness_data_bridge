@@ -20,7 +20,7 @@
 
 | 文档 | 内容 |
 | --- | --- |
-| [packaging.md](packaging.md) | 桌面三平台打包、签名/公证、CI 矩阵、Android 可行性与发版排期 |
+| [packaging.md](packaging.md) | Phase 1 桌面模式/PyInstaller/三平台 Release CI（已落地）、Phase 2 签名与安装器、Android 可行性 |
 | [release-checklist.md](release-checklist.md) | 发布前验证、真实账户试点门槛、发布记录 |
 
 ## 设计与参考

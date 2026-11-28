@@ -36,6 +36,7 @@ from mi_fitness_mcp.web.routes import router
 from mi_fitness_mcp.web.service import FitnessService
 from mi_fitness_mcp.web.settings_routes import router as settings_router
 from mi_fitness_mcp.web.settings_service import SettingsService
+from mi_fitness_mcp.web.static_site import install_frontend, resolve_frontend_dist
 from mi_fitness_mcp.web.sync import SyncCoordinator
 
 logger = logging.getLogger(__name__)
@@ -87,13 +88,23 @@ def _validation_message(error: dict[str, Any]) -> str:
     return str(error.get("msg", "参数不合法。"))
 
 
-def create_app(db_path: Path | str | None = None) -> FastAPI:
-    """Create the FastAPI app with lazy read-only database access."""
+def create_app(
+    db_path: Path | str | None = None,
+    frontend_dist: Path | str | None = None,
+) -> FastAPI:
+    """Create the FastAPI app with lazy read-only database access.
+
+    When a built frontend is available (``frontend/dist``, ``MI_FITNESS_WEB_DIST``
+    or the PyInstaller bundle), it is served from ``/`` with an SPA fallback.
+    The ``/api``, ``/docs`` and ``/openapi.json`` routes keep their normal JSON
+    behavior.
+    """
     resolved_path = (
         Path(db_path)
         if db_path is not None
         else (resolve_database_path(None) or load_config().database_path)
     )
+    dist = resolve_frontend_dist(frontend_dist)
 
     fitness_service = FitnessService(resolved_path)
     sync_coordinator = SyncCoordinator(
@@ -150,6 +161,7 @@ def create_app(db_path: Path | str | None = None) -> FastAPI:
     app.state.coach = coach_service
     app.state.settings = settings_service
     app.state.qr_login = qr_login_service
+    app.state.frontend_dist = dist
 
     app.add_middleware(
         CORSMiddleware,
@@ -181,14 +193,24 @@ def create_app(db_path: Path | str | None = None) -> FastAPI:
     app.include_router(settings_router, prefix="/api")
     app.include_router(coach_router, prefix="/api")
 
-    @app.get("/", include_in_schema=False)
-    def root() -> dict[str, str]:
+    def _service_info() -> dict[str, str]:
         return {
             "name": "Mi Fitness Data API",
             "version": __version__,
             "docs": "/docs",
             "api": "/api",
         }
+
+    @app.get("/api", include_in_schema=False)
+    def api_root() -> dict[str, str]:
+        return _service_info()
+
+    if dist is None:
+        # Without a frontend build this stays a pure JSON service. The packaged
+        # desktop build always ships frontend/dist.
+        @app.get("/", include_in_schema=False)
+        def root() -> dict[str, str]:
+            return _service_info()
 
     @app.exception_handler(ApiError)
     async def handle_api_error(request: Request, exc: ApiError) -> JSONResponse:
@@ -267,6 +289,9 @@ def create_app(db_path: Path | str | None = None) -> FastAPI:
             "INTERNAL_ERROR",
             "服务器内部错误，请稍后重试。",
         )
+
+    if dist is not None:
+        install_frontend(app, dist)
 
     return app
 

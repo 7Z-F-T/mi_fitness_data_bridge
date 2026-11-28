@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="Mi Fitness Bridge">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#111a30"/>
+      <stop offset="1" stop-color="#070c18"/>
+    </linearGradient>
+  </defs>
+  <rect x="46" y="46" width="932" height="932" rx="220" fill="url(#bg)"/>
+  <path d="M189 540 H350 L420 640 L500 380 L585 620 L680 540 H835"
+        fill="none" stroke="#34d399" stroke-width="70"
+        stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

@@ -5,3 +5,6 @@
 *.yml text eol=lf
 *.yaml text eol=lf
 *.ps1 text eol=crlf
+*.spec text eol=lf
+*.desktop text eol=lf
+packaging/linux/AppRun text eol=lf

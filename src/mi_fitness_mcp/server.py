@@ -1,13 +1,16 @@
 """MCP server implementation for Mi Fitness."""
 
 import asyncio
+import contextlib
 import json
 import logging
+import sys
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+import anyio
 from jsonschema import validate
 from mcp.server import Server
 from mcp.server.stdio import stdio_server
@@ -2169,6 +2172,27 @@ async def _handle_coach_generate_plan(arguments: dict) -> dict:
     ).model_dump()
 
 
+def _stdio_streams():
+    """Wrap the process text streams for MCP without changing buffer ownership.
+
+    ``mcp.server.stdio`` otherwise wraps ``sys.stdin.buffer``/``sys.stdout.buffer``
+    in new ``TextIOWrapper`` objects. On Windows those wrappers can finalize
+    during interpreter shutdown and close the standard buffers, which prints a
+    spurious ``I/O operation on closed file`` traceback after a clean EOF.
+    Passing ``AsyncFile`` wrappers around the existing text streams avoids that
+    ownership change while keeping UTF-8 encoding for JSON-RPC.
+    """
+    if sys.stdin is None or sys.stdout is None:
+        return None, None
+    for stream, errors in ((sys.stdin, "replace"), (sys.stdout, None)):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is None:
+            continue
+        with contextlib.suppress(ValueError, OSError):
+            reconfigure(encoding="utf-8", errors=errors)
+    return anyio.wrap_file(sys.stdin), anyio.wrap_file(sys.stdout)
+
+
 async def main(db_path=None):
     global config, db, adapter, sync_service, query_service, sync_history, coach_service
     coach_service = None
@@ -2199,7 +2223,11 @@ async def main(db_path=None):
     try:
         sync_history.acquire()
         sync_history.recover_interrupted()
-        async with stdio_server() as (read_stream, write_stream):
+        stdio_in, stdio_out = _stdio_streams()
+        async with stdio_server(stdin=stdio_in, stdout=stdio_out) as (
+            read_stream,
+            write_stream,
+        ):
             await app.run(read_stream, write_stream, app.create_initialization_options())
     finally:
         try:

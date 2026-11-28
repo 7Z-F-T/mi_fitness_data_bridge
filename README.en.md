@@ -21,6 +21,7 @@ This project supports **local, single-user** deployment only. Do not deploy it p
 | CLI sync and export | `pip install -e .` | `mi-fitness-bridge sync/export` | Backup, CSV/JSON, scripts |
 | Local MCP | `pip install -e .` | `mi-fitness-bridge serve` | Local MCP / AI clients |
 | Local web dashboard | `pip install -e '.[web]'` + frontend | `mi-fitness-bridge web` + `pnpm dev` | Browser analysis |
+| Desktop mode (bundled frontend) | `pip install -e '.[web]'` + `pnpm build`, or a release package | `mi-fitness-bridge desktop` | One-command local dashboard |
 | Optional coach | `pip install -e '.[coach]'` (with web: `'.[coach,web]'`) | `mi-fitness-bridge coach ...` | Goals and training plans |
 
 ### Shortest path (CLI + web dashboard)
@@ -49,6 +50,8 @@ pnpm dev               # http://127.0.0.1:5173
 ```
 
 `.env.example` already points at `http://127.0.0.1:8765/api`. Restart `pnpm dev` after changing `.env.local`, otherwise the app keeps using synthetic demo data.
+
+Alternatively, skip the Vite dev server: build once with `cd frontend && pnpm build`, then run `mi-fitness-bridge desktop`. The backend serves the build on loopback, injects the same-origin `/api` runtime configuration, and opens the browser. No `VITE_API_BASE_URL` is needed, and static demo builds still use synthetic data.
 
 ## Deploy from scratch
 
@@ -184,6 +187,23 @@ pnpm build      # type-check + production build
 - The API only binds to loopback addresses (`127.0.0.1`, `localhost`, `::1`); a non-loopback host is refused at startup. Do not expose it publicly.
 - API contracts, error envelopes, status codes, account selection, and sync history: [local web API](docs/web-api.md). Frontend contract: [frontend/README.md](frontend/README.md).
 
+### 5.1 Desktop mode (optional, one command)
+
+After building the frontend once, `desktop` serves `frontend/dist`, starts the loopback API, and opens the system browser:
+
+```bash
+cd frontend && pnpm install && pnpm build && cd ..
+mi-fitness-bridge desktop                 # default http://127.0.0.1:8765/
+mi-fitness-bridge desktop --port 9000     # falls back to a free port if busy
+mi-fitness-bridge desktop --no-browser    # start the server only
+mi-fitness-bridge desktop --db <path>     # explicit SQLite cache
+```
+
+- Binds `127.0.0.1` only and runs in the foreground; `Ctrl+C` stops it. Packaged builds keep a console window so the local service can be stopped (a native window/tray is a later phase).
+- When `frontend/dist` is present, `/` serves the dashboard and SPA routes such as `/settings` fall back to `index.html`; `/api`, `/docs`, and `/openapi.json` are never swallowed by the fallback.
+- A backend-served build receives the runtime configuration `{"apiBase":"/api"}`. Static synthetic demo builds do not, and keep their demo badge.
+- If no build is found, the server still starts with the API only. Platform artifacts and release CI: [packaging](docs/packaging.md).
+
 ### 6. Local MCP server (optional)
 
 ```bash
@@ -243,11 +263,12 @@ Local goals, profiles, and deterministic template plans work without an LLM. Rem
 | JSON/CSV export | `mi-fitness-bridge export ...` | [Export format](docs/export-format.md) |
 | Local MCP | `mi-fitness-bridge serve` | [MCP tool contracts](docs/mcp-tool-contracts.md) |
 | Local web API | `mi-fitness-bridge web --host 127.0.0.1 --port 8765` | [Web API](docs/web-api.md) |
+| Desktop mode | `cd frontend && pnpm build`, then `mi-fitness-bridge desktop` | [Packaging plan](docs/packaging.md) |
 | Frontend dev/build | `cd frontend && pnpm dev` / `pnpm build` | [frontend/README.md](frontend/README.md) |
 | Coach goals/plans | `mi-fitness-bridge coach ...` | [Coach](docs/coach.md) |
 | Offline validation | `python examples/synthetic_demo.py` | [Compatibility](docs/compatibility.md) |
-| Tests and lint | `python -m pytest -q -p no:cacheprovider` / `python -m ruff check src tests scripts` | [CONTRIBUTING.md](CONTRIBUTING.md) |
-| Packaging and release | Follow the platform plan | [Packaging plan](docs/packaging.md) |
+| Tests and lint | `python -m pytest -q -p no:cacheprovider` / `python -m ruff check src tests scripts packaging` | [CONTRIBUTING.md](CONTRIBUTING.md) |
+| Packaging and release | `pyinstaller packaging/pyinstaller/mi-fitness-bridge.spec`; push a `vX.Y.Z` tag for Release CI | [Packaging plan](docs/packaging.md) |
 | Release checks | Follow the checklist | [Release checklist](docs/release-checklist.md) |
 
 ## Documentation map
@@ -262,7 +283,7 @@ Local goals, profiles, and deterministic template plans work without an LLM. Rem
 | [docs/mcp-tool-contracts.md](docs/mcp-tool-contracts.md) | MCP tool contracts and pagination semantics |
 | [docs/workout-detail-feasibility.md](docs/workout-detail-feasibility.md) | FDS per-second detail protocol, support, limits |
 | [docs/设计手稿.md](docs/设计手稿.md) | Frontend page design |
-| [docs/packaging.md](docs/packaging.md) | Windows exe/MSI, macOS app/DMG, Linux AppImage/deb, and Android feasibility/release plan |
+| [docs/packaging.md](docs/packaging.md) | Desktop mode, PyInstaller onedir, Windows/macOS/Linux release CI, signing, Android feasibility |
 | [docs/release-checklist.md](docs/release-checklist.md) | Release and real-account pilot gates |
 | [SECURITY.md](SECURITY.md) | Sensitive data, vulnerability reporting, LLM egress |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Contributions, tests, licensing |

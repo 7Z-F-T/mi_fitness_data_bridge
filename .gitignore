@@ -26,6 +26,12 @@ dist/
 build/
 *.egg-info/
 
+# Generated packaging assets (scripts/generate_icons.py)
+packaging/icons/*.png
+packaging/icons/*.ico
+packaging/icons/*.icns
+AppDir/
+
 # AI assistant local files
 CLAUDE.md
 

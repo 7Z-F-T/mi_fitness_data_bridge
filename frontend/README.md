@@ -48,7 +48,14 @@ The app defaults to **synthetic demo data** from `src/api/mock.ts`; the header
 shows a `演示数据 / Demo data` badge. All demo values are generated, contain no
 real health records, and are intentionally labeled.
 
-To connect the real local cache, start the bridge's local API:
+When the built dashboard is served by the Python backend (`mi-fitness-bridge
+desktop` or `web`), the backend injects
+`window.__MI_FITNESS_RUNTIME__ = { apiBase: '/api' }` into `index.html`. The app
+prefers that runtime value over `VITE_API_BASE_URL`, so a packaged build talks to
+the same-origin API automatically. Static builds such as the GitHub Pages demo
+never receive the injection and keep using synthetic data.
+
+To connect the real local cache during `pnpm dev`, start the bridge's local API:
 
 ```bash
 # from the repository root
@@ -65,6 +72,14 @@ VITE_API_BASE_URL=http://127.0.0.1:8765/api
 
 > Vite reads environment files at startup. Restart `pnpm dev` after creating or
 > changing `.env.local`, otherwise the app keeps using the synthetic demo data.
+
+For the packaged/desktop path, build once and let the backend serve the build:
+
+```bash
+pnpm build
+# from the repository root
+mi-fitness-bridge desktop
+```
 
 A browser cannot open the SQLite file directly, so the Python bridge exposes a
 local FastAPI service. Query endpoints open SQLite with `mode=ro`; the explicit

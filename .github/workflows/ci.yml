@@ -3,6 +3,7 @@ name: CI
 on:
   push:
   pull_request:
+  workflow_call:
 
 permissions:
   contents: read
@@ -21,7 +22,7 @@ jobs:
           cache: pip
       - run: python -m pip install --upgrade pip
       - run: pip install -e ".[dev]"
-      - run: python -m ruff check src tests scripts
+      - run: python -m ruff check src tests scripts packaging
       - run: python -m pytest -q -p no:cacheprovider
 
   minimum-mcp:
@@ -52,7 +53,7 @@ jobs:
           cache: pip
       - run: python -m pip install --upgrade pip
       - run: pip install -e ".[dev,coach]"
-      - run: python -m ruff check src tests scripts
+      - run: python -m ruff check src tests scripts packaging
       - run: python -m pytest -q -p no:cacheprovider
 
   frontend:

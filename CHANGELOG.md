@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+- Add the Phase 1 desktop packaging path:
+  - New `mi-fitness-bridge desktop`: reserves a loopback socket (8765 with an ephemeral fallback), serves the FastAPI app on `127.0.0.1` only, opens the default browser after startup, and stops on `Ctrl+C`; supports `--no-browser` and `--db`. The packaged executable starts desktop mode when run without arguments; explicit commands still work.
+  - FastAPI now serves `frontend/dist` at `/` when present (repository checkout, `MI_FITNESS_WEB_DIST`, or PyInstaller `_MEIPASS`), falls back to `index.html` for SPA routes without swallowing `/api`, `/docs`, or `/openapi.json`, and injects `window.__MI_FITNESS_RUNTIME__={"apiBase":"/api"}` so backend-served builds use same-origin data. Static synthetic demo builds do not receive the marker and keep their demo data.
+  - Add `packaging/pyinstaller/mi-fitness-bridge.spec` (onedir, bundled frontend, keyring/uvicorn/anthropic collection), `packaging/linux/AppRun` + `.desktop`, and pure-Python icon generation (`scripts/generate_icons.py` → PNG/ICO/ICNS).
+  - Add tag-driven `.github/workflows/release.yml`: reuses `ci.yml` via `workflow_call`, checks versions, extracts release notes from `CHANGELOG.md`, builds Windows zip, macOS arm64/x86_64 DMGs, and a Linux x86_64 AppImage, then publishes `SHA256SUMS.txt` and a GitHub Release. Signing/notarization, MSI/Inno Setup, `.deb`, native shells, auto-update, and Android remain future phases.
+  - Fix frozen MCP `serve` shutdown: wrap the existing text stdio streams in `anyio.wrap_file` instead of letting `mcp.server.stdio` replace/close the buffers, removing a spurious Windows `I/O operation on closed file` traceback on stdin EOF.
+  - Align `frontend/package.json` with the Python version and add a direct `anyio>=4.5` dependency for the stdio wrapper; add synthetic tests for static hosting, desktop port/browser behavior, version consistency, release-note extraction, and generated icons. No real account, device, keyring, or Xiaomi/LLM endpoint is used.
+
 - Add local web Settings for usability without weakening the local-first security model:
   - New `GET/POST /api/settings/account`: validates a submitted Xiaomi `user_id`/`passToken`, persists the rotated token in the OS keyring, and updates `config.mode`/`region`. Token expiry no longer requires returning to the terminal; when an account is already stored, the form accepts only a new passToken.
   - New `GET/POST /api/settings/coach`: non-secret AI provider/model/base URL/language/week settings plus a write-only `apiKey`; remote endpoints require explicit consent recorded by the same endpoint. No model call is made while saving.

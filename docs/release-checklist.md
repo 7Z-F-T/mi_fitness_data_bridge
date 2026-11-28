@@ -10,6 +10,18 @@
 - [x] No credential, database, export, log, personal identifier, or real health value is tracked.
 - [x] Release screenshots contain synthetic values only.
 
+## Packaging and release workflow
+
+- [ ] `python scripts/check_versions.py --tag vX.Y.Z` passes for `pyproject.toml`, `src/mi_fitness_mcp/__init__.py`, `frontend/package.json`, and `server.json`.
+- [ ] `CHANGELOG.md` has a `## [X.Y.Z] - YYYY-MM-DD` section; `python scripts/release_notes.py --version X.Y.Z` includes the unofficial/experimental and Android notices.
+- [ ] `python scripts/generate_icons.py` completes; generated icons contain no user data.
+- [ ] `cd frontend && pnpm build` succeeds; `pyinstaller packaging/pyinstaller/mi-fitness-bridge.spec` succeeds from a clean checkout.
+- [ ] The PyInstaller bundle contains `_internal/frontend/dist/index.html`; no database, export, log, `.env.local`, or credential is present.
+- [ ] Frozen `desktop --no-browser` binds `127.0.0.1`, falls back when the port is busy, and serves `/`, an asset, `/api`, and `/docs`; SPA routes do not swallow `/api`.
+- [ ] Frozen `serve` answers MCP `initialize`/`tools/list` and exits cleanly on stdin EOF (no spurious stderr traceback).
+- [ ] Release assets use `mi-fitness-bridge-<version>-<platform>.<ext>` and `SHA256SUMS.txt` matches every file.
+- [ ] Unsigned/unnotarized status and the Android caveat are stated in the release notes.
+
 ## Real-account pilot gate
 
 - [x] `mi-fitness-bridge doctor` exits successfully with a locally configured account.
@@ -49,3 +61,4 @@
 
 - 2026-09-29: v0.3.3 release candidate — 297 synthetic/mock tests, Ruff, Python compilation, `git diff --check`, and sdist/wheel build passed locally. An isolated wheel install exposes version 0.3.3, both console commands, 17 public tools and 10 paginated queries; legacy names remain callable but are not advertised. GitHub matrix CI and Glama re-evaluation are separate publication gates; no real-account/device/region validation was performed for this release.
 - 2026-11-13: v0.4.0 candidate — optional coach extension adds 5 MCP tools (23 total), local goals/training profiles/plans, CLI/Web/MCP entry points, and optional Anthropic/OpenAI-compatible AI. AI provider tests use fake clients/respx only; no real model, account, or device validation is claimed. Scope and privacy docs were updated; core sync/export/query behavior is unchanged.
+- 2026-11-28: packaging Phase 1 — 510 synthetic tests and Ruff passed after adding static frontend hosting, the `desktop` command, PyInstaller spec, version/release-notes/icon scripts, and the release workflow. Locally on Windows, a PyInstaller onedir build served `/`, `/assets`, `/api`, and `/docs` on loopback, and the frozen MCP server answered `initialize`/`tools/list` and exited cleanly on stdin EOF. macOS/Linux release jobs and code signing/notarization were not executed locally; no real account, device, keyring, or Xiaomi/LLM endpoint was used.

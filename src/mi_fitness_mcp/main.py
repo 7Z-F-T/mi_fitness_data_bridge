@@ -318,7 +318,7 @@ def cmd_export(args):
         print(f"Warning: no rows found for selected dataset(s): {', '.join(empty_datasets)}")
 
 
-def main():
+def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
         prog=PROGRAM_NAME, description="Local-first Mi Fitness health data bridge"
     )
@@ -339,6 +339,23 @@ def main():
     )
     web_parser.add_argument("--port", type=int, default=8765, help="监听端口（默认 8765）")
     web_parser.add_argument("--db", help=db_help)
+
+    desktop_parser = subparsers.add_parser(
+        "desktop",
+        help="启动本地桌面模式（回环 API + 内置前端 + 浏览器）",
+    )
+    desktop_parser.add_argument(
+        "--port",
+        type=int,
+        default=8765,
+        help="首选监听端口（默认 8765；被占用时自动改用空闲端口）",
+    )
+    desktop_parser.add_argument(
+        "--no-browser",
+        action="store_true",
+        help="不自动打开系统浏览器",
+    )
+    desktop_parser.add_argument("--db", help=db_help)
 
     setup_parser = subparsers.add_parser("setup", help="配置服务")
     setup_parser.add_argument("--mode", choices=["mi_fitness_cloud"], help="配置模式")
@@ -391,7 +408,7 @@ def main():
 
     register_coach_parser(subparsers, db_help)
 
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if args.command == "serve" or args.command is None:
         asyncio.run(server_main(db_path=resolve_database_path(getattr(args, "db", None))))
     elif args.command == "web":
@@ -401,6 +418,14 @@ def main():
             host=args.host,
             port=args.port,
             db_path=resolve_database_path(args.db),
+        )
+    elif args.command == "desktop":
+        from mi_fitness_mcp.web.cli import run_desktop
+
+        run_desktop(
+            port=args.port,
+            db_path=resolve_database_path(args.db),
+            open_browser=not args.no_browser,
         )
     elif args.command == "setup":
         cmd_setup(args)

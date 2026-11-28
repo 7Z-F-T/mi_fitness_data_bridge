@@ -10,15 +10,41 @@
 
 ```bash
 pip install -e '.[web]'
+
+# 只提供 API（前端用 pnpm dev 或独立静态站点）
 mi-fitness-bridge web --host 127.0.0.1 --port 8765
+
+# 构建过一次前端后，一条命令托管前端 + API 并打开浏览器
+cd frontend && pnpm build && cd ..
+mi-fitness-bridge desktop
 ```
 
-`--host` 只接受回环地址；传入 `0.0.0.0` 或局域网地址会直接退出，并提示不要暴露到公网。
+`web --host` 只接受回环地址；传入 `0.0.0.0` 或局域网地址会直接退出，并提示不要暴露到公网。`desktop` 不接收 `--host`，始终绑定 `127.0.0.1`；默认端口 8765 被占用时自动改用空闲端口，`--no-browser` 可只启动服务，`--db` 可指定数据库。
 
-- 数据库路径优先级：`--db` > `MI_FITNESS_DB_PATH` > 配置文件/默认路径。
+- 数据库路径优先级：`--db` > `MI_FITNESS_DB_PATH` > 配置文件/默认路径（`web`、`desktop` 都支持）。
 - Swagger UI：`http://127.0.0.1:8765/docs`
 - OpenAPI：`http://127.0.0.1:8765/openapi.json`
-- 根路径 `GET /` 返回 API 名称、版本和文档地址。
+- 根路径 `GET /`：找到 `frontend/dist` 时返回看板页面（SPA 回退），否则返回 API 名称、版本和文档地址。
+- `GET /api` 始终返回 API 元信息（名称、版本、文档地址）。
+
+### 内置前端托管
+
+`web` 和 `desktop` 都会查找前端构建产物，优先级为：
+
+1. `create_app(frontend_dist=...)` 显式参数（测试/嵌入）；
+2. `MI_FITNESS_WEB_DIST` 环境变量；
+3. 打包后的 `frontend/dist`（PyInstaller `_MEIPASS` 或可执行文件旁）；
+4. 仓库中的 `frontend/dist`。
+
+找到后：
+
+- `/assets/*`、`/favicon.svg` 等真实文件直接返回；
+- 其余无扩展名路径（如 `/settings`、`/summary`）回退到 `index.html`；
+- `/api`、`/docs`、`/openapi.json` 不参与回退，未知 API 路径仍返回统一的 JSON 404；
+- 返回的 `index.html` 注入
+  `window.__MI_FITNESS_RUNTIME__={"apiBase":"/api"}`，前端因此使用同源 API，无需构建时设置 `VITE_API_BASE_URL`。静态演示站点（GitHub Pages）没有该注入，继续使用合成演示数据。
+
+没有构建产物时服务仍可启动，只提供 API。
 
 如果只安装了基础包、未安装 `fastapi/uvicorn`，命令会提示：
 

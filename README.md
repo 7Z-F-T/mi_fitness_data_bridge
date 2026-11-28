@@ -21,6 +21,7 @@
 | CLI 同步与导出 | `pip install -e .` | `mi-fitness-bridge sync/export` | 备份、CSV/JSON、脚本 |
 | 本地 MCP | `pip install -e .` | `mi-fitness-bridge serve` | 本机 MCP / AI 客户端 |
 | 本地 Web 看板 | `pip install -e '.[web]'` + 前端 | `mi-fitness-bridge web` + `pnpm dev` | 浏览器分析 |
+| 桌面模式（内置前端） | `pip install -e '.[web]'` + `pnpm build`，或下载发行包 | `mi-fitness-bridge desktop` | 一条命令启动本地看板 |
 | 可选 coach | `pip install -e '.[coach]'`；同时用 Web 时装 `'.[coach,web]'` | `mi-fitness-bridge coach ...` | 目标、训练档案、计划 |
 
 ### 最短路径（CLI + Web 看板）
@@ -49,6 +50,8 @@ pnpm dev               # http://127.0.0.1:5173
 ```
 
 `.env.example` 已指向 `http://127.0.0.1:8765/api`。改完 `.env.local` 后必须重启 `pnpm dev`，否则前端仍使用合成演示数据。
+
+也可以不启动 Vite 开发服务器：先 `cd frontend && pnpm build`，再运行 `mi-fitness-bridge desktop`。后端会在回环地址托管构建产物、注入同源 `/api` 配置并打开浏览器；不需要设置 `VITE_API_BASE_URL`，静态演示构建仍保持合成数据。
 
 ## 从零部署
 
@@ -183,6 +186,23 @@ pnpm build      # 类型检查 + 生产构建
 - API 只允许监听回环地址（`127.0.0.1`、`localhost`、`::1`），非回环地址会直接拒绝启动。不要部署到公网。
 - 接口、错误信封、状态码、账号选择和同步历史见[本地 Web API](docs/web-api.md)；前端契约见[frontend/README.md](frontend/README.md)。
 
+### 5.1 桌面模式（可选，一条命令）
+
+构建一次前端后，`desktop` 会托管 `frontend/dist`、启动回环 API 并打开系统浏览器：
+
+```bash
+cd frontend && pnpm install && pnpm build && cd ..
+mi-fitness-bridge desktop                 # 默认 http://127.0.0.1:8765/
+mi-fitness-bridge desktop --port 9000     # 默认端口被占用时自动改用空闲端口
+mi-fitness-bridge desktop --no-browser    # 只启动服务
+mi-fitness-bridge desktop --db <path>     # 指定 SQLite 缓存
+```
+
+- 只监听 `127.0.0.1`；进程在前台运行，`Ctrl+C` 停止。打包版保留控制台窗口，便于停止服务（原生窗口/托盘在后续阶段）。
+- 后端发现 `frontend/dist` 时，`/` 返回前端页面，并对 `/settings` 等 SPA 路由回退到 `index.html`；`/api`、`/docs`、`/openapi.json` 不会被回退吞掉。
+- 前端由后端托管时会收到运行时配置 `{"apiBase":"/api"}`；静态托管的合成演示构建不注入该配置，继续显示“演示数据”。
+- 找不到构建产物时仍可启动，但只提供 API。打包与各平台产物见[打包与发版方案](docs/packaging.md)。
+
 ### 6. 本地 MCP（可选）
 
 ```bash
@@ -241,11 +261,12 @@ mi-fitness-bridge coach setup
 | JSON/CSV 导出 | `mi-fitness-bridge export ...` | [导出格式](docs/export-format.md) |
 | 本地 MCP | `mi-fitness-bridge serve` | [MCP 工具契约](docs/mcp-tool-contracts.md) |
 | 本地 Web API | `mi-fitness-bridge web --host 127.0.0.1 --port 8765` | [本地 Web API](docs/web-api.md) |
+| 桌面模式 | `cd frontend && pnpm build` 后运行 `mi-fitness-bridge desktop` | [打包与发版方案](docs/packaging.md) |
 | 前端开发/构建 | `cd frontend && pnpm dev` / `pnpm build` | [frontend/README.md](frontend/README.md) |
 | coach 目标/计划 | `mi-fitness-bridge coach ...` | [coach](docs/coach.md) |
 | 不联网验证 | `python examples/synthetic_demo.py` | [兼容性与安全上手](docs/compatibility.md) |
-| 测试与 lint | `python -m pytest -q -p no:cacheprovider` / `python -m ruff check src tests scripts` | [CONTRIBUTING.md](CONTRIBUTING.md) |
-| 打包与发版 | 按平台方案执行 | [打包与发版方案](docs/packaging.md) |
+| 测试与 lint | `python -m pytest -q -p no:cacheprovider` / `python -m ruff check src tests scripts packaging` | [CONTRIBUTING.md](CONTRIBUTING.md) |
+| 打包与发版 | `pyinstaller packaging/pyinstaller/mi-fitness-bridge.spec`；tag `vX.Y.Z` 触发 Release CI | [打包与发版方案](docs/packaging.md) |
 | 发版检查 | 按检查表执行 | [发布检查表](docs/release-checklist.md) |
 
 ## 文档地图
@@ -260,7 +281,7 @@ mi-fitness-bridge coach setup
 | [docs/mcp-tool-contracts.md](docs/mcp-tool-contracts.md) | MCP 工具契约与分页语义 |
 | [docs/workout-detail-feasibility.md](docs/workout-detail-feasibility.md) | FDS 秒级明细协议、支持范围与限制 |
 | [docs/设计手稿.md](docs/设计手稿.md) | 前端页面设计 |
-| [docs/packaging.md](docs/packaging.md) | Windows exe/MSI、macOS app/DMG、Linux AppImage/deb 与 Android 可行性/发版方案 |
+| [docs/packaging.md](docs/packaging.md) | 桌面模式、PyInstaller 单目录、Windows/macOS/Linux 发行 CI、签名与 Android 可行性 |
 | [docs/release-checklist.md](docs/release-checklist.md) | 发布与真实账户试点检查 |
 | [SECURITY.md](SECURITY.md) | 敏感数据、漏洞上报、LLM 出口边界 |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | 贡献、测试、许可 |

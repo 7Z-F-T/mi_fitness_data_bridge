@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Mi Fitness Bridge
+Comment=Local-first Mi Fitness dashboard and data bridge
+Exec=mi-fitness-bridge desktop
+Icon=mi-fitness-bridge
+Terminal=true
+Categories=Utility;Sports;
+Keywords=fitness;health;xiaomi;mi;
+StartupNotify=false
