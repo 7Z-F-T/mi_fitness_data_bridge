@@ -17,8 +17,10 @@ ROOT = Path(__file__).resolve().parents[1]
 NOTICE = """> **非官方 / 实验性 / Unofficial & experimental.** 本项目与小米无关联，也不受其认可或支持。
 > 本版本不提供 Android 客户端；桌面端只监听本机回环地址，不含遥测、托管服务或公网部署。
 >
-> Verify downloads with `SHA256SUMS.txt`. Builds may be unsigned; see the
-> packaging documentation before installing.
+> Verify downloads with `SHA256SUMS.txt`. Windows and macOS artifacts are
+> Authenticode/Developer ID signed and notarized when the release signing
+> secrets are configured; otherwise they are unsigned. Linux artifacts are
+> unsigned. See the packaging documentation before installing.
 """
 
 

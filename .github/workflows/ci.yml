@@ -72,3 +72,33 @@ jobs:
         working-directory: frontend
       - run: pnpm build
         working-directory: frontend
+
+  windows-installer:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: choco install innosetup -y --no-progress
+      - name: Prepare synthetic bundle
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "dist/mi-fitness-bridge/_internal" | Out-Null
+          Set-Content -Path "dist/mi-fitness-bridge/mi-fitness-bridge.exe" -Value "synthetic"
+          Set-Content -Path "dist/mi-fitness-bridge/_internal/marker.txt" -Value "synthetic"
+          python scripts/generate_icons.py
+      - name: Compile Inno Setup script
+        shell: pwsh
+        run: |
+          $isccCandidates = @(
+            Get-ChildItem "${env:ProgramFiles(x86)}\Inno Setup *\ISCC.exe" -ErrorAction SilentlyContinue
+            Get-ChildItem "${env:ProgramFiles}\Inno Setup *\ISCC.exe" -ErrorAction SilentlyContinue
+          )
+          $iscc = $isccCandidates | Sort-Object FullName -Descending | Select-Object -First 1
+          if (-not $iscc) { throw "ISCC.exe not found" }
+          & $iscc.FullName "/DMyAppVersion=0.0.0" "packaging\windows\mi-fitness-bridge.iss"
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup build failed" }
+          $setup = "dist-installer\mi-fitness-bridge-0.0.0-windows-x64-setup.exe"
+          if (-not (Test-Path $setup)) { throw "installer not found: $setup" }

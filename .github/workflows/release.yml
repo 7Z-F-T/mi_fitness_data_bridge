@@ -6,7 +6,7 @@ on:
 
 permissions:
   contents: read
-  actions: read
+  actions: write
 
 concurrency:
   group: release-${{ github.ref_name }}
@@ -61,8 +61,11 @@ jobs:
 
   windows:
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     needs: [version, frontend]
+    env:
+      WINDOWS_CERT_PFX: ${{ secrets.WINDOWS_CERT_PFX }}
+      WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -79,17 +82,80 @@ jobs:
       - run: pyinstaller --noconfirm packaging/pyinstaller/mi-fitness-bridge.spec
       - name: Smoke-test executable
         run: dist/mi-fitness-bridge/mi-fitness-bridge.exe --help
-      - name: Package onedir build
+      - name: Sign application executable
+        shell: pwsh
+        run: |
+          if (-not $env:WINDOWS_CERT_PFX) {
+            Write-Host "Authenticode certificate is not configured; skipping signing."
+            exit 0
+          }
+          $ErrorActionPreference = "Stop"
+          $pfxPath = Join-Path $env:RUNNER_TEMP "windows-cert.pfx"
+          $base64 = $env:WINDOWS_CERT_PFX -replace '\s', ''
+          [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($base64))
+          try {
+            $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" |
+              Sort-Object FullName -Descending | Select-Object -First 1
+            if (-not $signtool) { throw "signtool.exe not found" }
+            & $signtool.FullName sign /fd SHA256 /f $pfxPath /p $env:WINDOWS_CERT_PASSWORD `
+              /tr http://timestamp.digicert.com /td SHA256 "dist\mi-fitness-bridge\mi-fitness-bridge.exe"
+            if ($LASTEXITCODE -ne 0) { throw "signtool failed" }
+          } finally {
+            Remove-Item $pfxPath -Force -ErrorAction SilentlyContinue
+          }
+      - name: Package portable onedir build
         shell: pwsh
         run: |
           $version = python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])"
           $archive = "mi-fitness-bridge-$version-windows-x64.zip"
           Compress-Archive -Path "dist/mi-fitness-bridge/*" -DestinationPath $archive
           python -c "import sys, zipfile; names = zipfile.ZipFile(sys.argv[1]).namelist(); assert any(n.endswith('mi-fitness-bridge.exe') for n in names), names[:5]; print(len(names), 'entries')" $archive
+      - name: Install Inno Setup
+        run: choco install innosetup -y --no-progress
+      - name: Build installer
+        shell: pwsh
+        run: |
+          $version = python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])"
+          $isccCandidates = @(
+            Get-ChildItem "${env:ProgramFiles(x86)}\Inno Setup *\ISCC.exe" -ErrorAction SilentlyContinue
+            Get-ChildItem "${env:ProgramFiles}\Inno Setup *\ISCC.exe" -ErrorAction SilentlyContinue
+          )
+          $iscc = $isccCandidates | Sort-Object FullName -Descending | Select-Object -First 1
+          if (-not $iscc) { throw "ISCC.exe not found" }
+          $outDir = Join-Path (Get-Location).Path "dist-installer"
+          & $iscc.FullName "/DMyAppVersion=$version" "/O$outDir" "packaging\windows\mi-fitness-bridge.iss"
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup build failed" }
+          $setup = Join-Path $outDir "mi-fitness-bridge-$version-windows-x64-setup.exe"
+          if (-not (Test-Path $setup)) { throw "installer not found: $setup" }
+      - name: Sign installer
+        shell: pwsh
+        run: |
+          if (-not $env:WINDOWS_CERT_PFX) {
+            Write-Host "Authenticode certificate is not configured; skipping installer signing."
+            exit 0
+          }
+          $ErrorActionPreference = "Stop"
+          $pfxPath = Join-Path $env:RUNNER_TEMP "windows-cert.pfx"
+          $base64 = $env:WINDOWS_CERT_PFX -replace '\s', ''
+          [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($base64))
+          try {
+            $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" |
+              Sort-Object FullName -Descending | Select-Object -First 1
+            if (-not $signtool) { throw "signtool.exe not found" }
+            $version = python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])"
+            $setup = "dist-installer\mi-fitness-bridge-$version-windows-x64-setup.exe"
+            & $signtool.FullName sign /fd SHA256 /f $pfxPath /p $env:WINDOWS_CERT_PASSWORD `
+              /tr http://timestamp.digicert.com /td SHA256 $setup
+            if ($LASTEXITCODE -ne 0) { throw "signtool failed" }
+          } finally {
+            Remove-Item $pfxPath -Force -ErrorAction SilentlyContinue
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: windows-x64
-          path: mi-fitness-bridge-*-windows-x64.zip
+          path: |
+            mi-fitness-bridge-*-windows-x64.zip
+            dist-installer/mi-fitness-bridge-*-windows-x64-setup.exe
           retention-days: 7
 
   macos:
@@ -106,6 +172,13 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     needs: [version, frontend]
+    env:
+      APPLE_CERT_P12: ${{ secrets.APPLE_CERT_P12 }}
+      APPLE_CERT_PASSWORD: ${{ secrets.APPLE_CERT_PASSWORD }}
+      APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -122,14 +195,61 @@ jobs:
       - run: pyinstaller --noconfirm packaging/pyinstaller/mi-fitness-bridge.spec
       - name: Smoke-test executable
         run: '"dist/Mi Fitness Bridge.app/Contents/MacOS/mi-fitness-bridge" --help'
+      - name: Import Developer ID certificate
+        run: |
+          set -euo pipefail
+          if [ -z "${APPLE_CERT_P12:-}" ] || [ -z "${APPLE_CERT_PASSWORD:-}" ]; then
+            echo "Apple signing certificate is not configured; skipping keychain import."
+            exit 0
+          fi
+          KEYCHAIN="$RUNNER_TEMP/app-signing.keychain-db"
+          KEYCHAIN_PASSWORD="$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))')"
+          python3 -c 'import base64, os, sys; sys.stdout.buffer.write(base64.b64decode(os.environ["APPLE_CERT_P12"]))' > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/cert.p12" -k "$KEYCHAIN" \
+            -P "$APPLE_CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: \
+            -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security default-keychain -s "$KEYCHAIN"
+          security list-keychains -d user -s "$KEYCHAIN" \
+            $(security list-keychains -d user | tr -d '"')
+          rm -f "$RUNNER_TEMP/cert.p12"
+      - name: Codesign app bundle
+        run: |
+          set -euo pipefail
+          if [ -z "${APPLE_CERT_P12:-}" ] || [ -z "${APPLE_CERT_PASSWORD:-}" ] \
+            || [ -z "${APPLE_SIGNING_IDENTITY:-}" ]; then
+            echo "Apple signing identity is not configured; skipping codesign."
+            exit 0
+          fi
+          codesign --force --deep --options runtime --timestamp \
+            --sign "$APPLE_SIGNING_IDENTITY" "dist/Mi Fitness Bridge.app"
+          codesign --verify --deep --strict --verbose=2 "dist/Mi Fitness Bridge.app"
       - name: Create DMG
         run: |
           set -euo pipefail
           VERSION=$(python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
-          hdiutil create -volname "Mi Fitness Bridge" \
-            -srcfolder "dist/Mi Fitness Bridge.app" \
-            -ov -format UDZO \
-            "mi-fitness-bridge-${VERSION}-macos-${{ matrix.arch }}.dmg"
+          bash packaging/macos/build-dmg.sh "$VERSION" "${{ matrix.arch }}"
+      - name: Notarize and staple DMG
+        run: |
+          set -euo pipefail
+          if [ -z "${APPLE_CERT_P12:-}" ] || [ -z "${APPLE_CERT_PASSWORD:-}" ] \
+            || [ -z "${APPLE_SIGNING_IDENTITY:-}" ] || [ -z "${APPLE_ID:-}" ] \
+            || [ -z "${APPLE_TEAM_ID:-}" ] || [ -z "${APPLE_APP_PASSWORD:-}" ]; then
+            echo "Notarization secrets are incomplete; leaving the DMG as built."
+            exit 0
+          fi
+          VERSION=$(python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
+          DMG="mi-fitness-bridge-${VERSION}-macos-${{ matrix.arch }}.dmg"
+          xcrun notarytool submit "$DMG" \
+            --apple-id "$APPLE_ID" \
+            --team-id "$APPLE_TEAM_ID" \
+            --password "$APPLE_APP_PASSWORD" \
+            --wait
+          xcrun stapler staple "$DMG"
+          xcrun stapler validate "$DMG"
       - uses: actions/upload-artifact@v4
         with:
           name: macos-${{ matrix.arch }}
@@ -156,30 +276,18 @@ jobs:
       - run: pyinstaller --noconfirm packaging/pyinstaller/mi-fitness-bridge.spec
       - name: Smoke-test executable
         run: dist/mi-fitness-bridge/mi-fitness-bridge --help
-      - name: Build AppImage
+      - name: Build AppImage and .deb
         run: |
           set -euo pipefail
           VERSION=$(python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
-          rm -rf AppDir
-          mkdir -p AppDir/usr/bin AppDir/usr/share/applications
-          mkdir -p AppDir/usr/share/icons/hicolor/512x512/apps
-          cp -a dist/mi-fitness-bridge/. AppDir/usr/bin/
-          cp packaging/linux/AppRun AppDir/AppRun
-          chmod +x AppDir/AppRun
-          cp packaging/linux/mi-fitness-bridge.desktop AppDir/
-          cp packaging/linux/mi-fitness-bridge.desktop AppDir/usr/share/applications/
-          cp packaging/icons/icon.png AppDir/mi-fitness-bridge.png
-          cp packaging/icons/icon.png AppDir/.DirIcon
-          cp packaging/icons/icon.png AppDir/usr/share/icons/hicolor/512x512/apps/mi-fitness-bridge.png
-          wget -q "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage" -O appimagetool
-          chmod +x appimagetool
-          ARCH=x86_64 ./appimagetool --appimage-extract-and-run AppDir \
-            "mi-fitness-bridge-${VERSION}-linux-x86_64.AppImage"
-          chmod +x "mi-fitness-bridge-${VERSION}-linux-x86_64.AppImage"
+          bash packaging/linux/build-appimage.sh "$VERSION"
+          bash packaging/linux/build-deb.sh "$VERSION"
       - uses: actions/upload-artifact@v4
         with:
           name: linux-x86_64
-          path: mi-fitness-bridge-*-linux-x86_64.AppImage
+          path: |
+            mi-fitness-bridge-*-linux-x86_64.AppImage
+            mi-fitness-bridge-*-linux-amd64.deb
           retention-days: 7
 
   release:
@@ -205,6 +313,38 @@ jobs:
           cd release-dist
           sha256sum * > SHA256SUMS.txt
           cat SHA256SUMS.txt
+      - name: Append signing status
+        env:
+          WINDOWS_CERT_PFX: ${{ secrets.WINDOWS_CERT_PFX }}
+          APPLE_CERT_P12: ${{ secrets.APPLE_CERT_P12 }}
+          APPLE_CERT_PASSWORD: ${{ secrets.APPLE_CERT_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          set -euo pipefail
+          {
+            echo ""
+            echo "**Artifact signing**"
+            if [ -n "${WINDOWS_CERT_PFX:-}" ]; then
+              echo "- Windows: Authenticode-signed executable and installer."
+            else
+              echo "- Windows: unsigned (no Authenticode certificate configured)."
+            fi
+            if [ -n "${APPLE_CERT_P12:-}" ] && [ -n "${APPLE_CERT_PASSWORD:-}" ] \
+              && [ -n "${APPLE_SIGNING_IDENTITY:-}" ]; then
+              if [ -n "${APPLE_ID:-}" ] && [ -n "${APPLE_TEAM_ID:-}" ] \
+                && [ -n "${APPLE_APP_PASSWORD:-}" ]; then
+                echo "- macOS: Developer ID signed and notarized."
+              else
+                echo "- macOS: Developer ID signed; notarization secrets are incomplete."
+              fi
+            else
+              echo "- macOS: unsigned (no Developer ID certificate configured)."
+            fi
+            echo "- Linux: unsigned AppImage and .deb."
+          } >> release-notes.md
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}

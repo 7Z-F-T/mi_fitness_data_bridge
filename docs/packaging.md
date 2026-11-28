@@ -2,9 +2,9 @@
 
 > 目标：把「Python 后端 + 本地 Web 前端 + SQLite 缓存 + 可选 AI/MCP」打包成桌面/移动端可安装产物。所有平台都保持本地优先：只监听回环地址、凭证进系统钥匙串、无遥测、无托管服务。
 >
-> **状态（2026-11-28）：Phase 1 已落地。** 仓库已包含 `desktop` 命令、FastAPI 静态托管、`packaging/pyinstaller/mi-fitness-bridge.spec`、三平台 Release CI、版本一致性检查、发布说明提取和 `SHA256SUMS.txt`。
+> **状态（2026-11-28）：Phase 1 + Phase 2 已落地。** 仓库已包含 `desktop` 命令、FastAPI 静态托管、PyInstaller 单目录、三平台 Release CI、版本一致性检查、发布说明提取和 `SHA256SUMS.txt`；Phase 2 增加了 Inno Setup 按用户安装器、Linux `.deb`、带 Applications 快捷方式的 DMG，以及按 secrets 条件执行的 Authenticode 签名与 Apple 签名/公证。
 >
-> 尚未实现：Windows MSI/Inno Setup、Linux `.deb`、代码签名/公证（需要证书 secrets）、pywebview/Tauri 原生壳、自动更新；Android 仍只保留第 7 节的可行性说明，不发布 APK。
+> 尚未实现：WiX MSI（本轮使用 Inno Setup 替代）、Linux GPG 包签名（可选，未接入）、pywebview/Tauri 原生壳、自动更新；Android 仍只保留第 7 节的可行性说明，不发布 APK。
 
 ## 1. 总体架构
 
@@ -41,12 +41,12 @@
 
 | 平台 | 主产物 | 安装器 | 构建工具 | 备注 |
 | --- | --- | --- | --- | --- |
-| Windows | 单文件/单目录 exe | MSI 或 Inno Setup exe | PyInstaller + WiX/Inno Setup | 优先单目录 exe（启动快、AV 误报少）；MSI 用 WiX v4 |
-| macOS | `.app` + DMG | 签名/公证 DMG | PyInstaller + create-dmg + codesign/notarytool | Apple Silicon 与 Intel 分别构建；Universal2 视依赖 wheel 而定 |
-| Linux | 单目录二进制 | AppImage、`.deb`；可选 `.rpm`/Flatpak | PyInstaller + linuxdeploy/appimagetool + fpm | 在较老的发行版（Ubuntu 22.04）构建，保证 glibc 基线 |
+| Windows | 单目录 exe | Inno Setup 按用户安装器；MSI 可选 | PyInstaller + Inno Setup；WiX v4 可选 | 优先单目录 exe（启动快、AV 误报少）；安装器已实现 |
+| macOS | `.app` + DMG | DMG（含 Applications 快捷方式；条件签名/公证） | PyInstaller BUNDLE + hdiutil + codesign/notarytool | Apple Silicon 与 Intel 分别构建；Universal2 视依赖 wheel 而定 |
+| Linux | 单目录二进制 | AppImage、`.deb`；可选 `.rpm`/Flatpak | PyInstaller + appimagetool + dpkg-deb | 在较老的发行版（Ubuntu 22.04）构建，保证 glibc 基线 |
 | Android | APK/AAB（可行性受限） | 应用商店/侧载 | Chaquopy 或 BeeWare（实验） | 见第 7 节；不建议本轮承诺完整 Android 客户端 |
 
-Phase 1 当前实际发布：Windows 单目录 zip、macOS 未签名 DMG（arm64/x86_64）、Linux x86_64 AppImage。MSI/Inno Setup、`.deb`、代码签名/公证为 Phase 2。
+Phase 1/2 当前实际发布：Windows 便携 zip + Inno Setup 按用户安装器；macOS DMG（内含 Applications 快捷方式，配置 secrets 时签名并公证）；Linux x86_64 AppImage + `.deb`。WiX MSI 与 Linux GPG 签名未接入。
 
 ## 3. 通用构建步骤
 
@@ -66,10 +66,21 @@ python scripts/generate_icons.py
 # 4) PyInstaller 单目录
 pyinstaller packaging/pyinstaller/mi-fitness-bridge.spec
 
-# 5) 本地验收
+# 5) 平台安装器
+# Windows（需要 Inno Setup 7/6 的 ISCC.exe）
+ISCC.exe /DMyAppVersion=<version> packaging\windows\mi-fitness-bridge.iss
+# Linux
+bash packaging/linux/build-appimage.sh <version>
+bash packaging/linux/build-deb.sh <version>
+# macOS
+bash packaging/macos/build-dmg.sh <version> <arch>
+
+# 6) 本地验收
 mi-fitness-bridge desktop --no-browser
 dist/mi-fitness-bridge/mi-fitness-bridge desktop --no-browser  # Windows 为 .exe
 ```
+
+安装器脚本读取 `packaging/icons/icon.png`/`icon.ico`；缺失时先运行第 3 步。Linux 脚本可用 `MI_FITNESS_ICON` 指向自定义图标；AppImage 脚本可用 `APPIMAGETOOL` 复用已下载的 appimagetool。
 
 已实现的 PyInstaller 要点：
 
@@ -77,16 +88,17 @@ dist/mi-fitness-bridge/mi-fitness-bridge desktop --no-browser  # Windows 为 .ex
 - 收集 `uvicorn`、`keyring.backends`、可选 `anthropic` 的动态子模块，并显式声明 `mcp.server`/`mcp.server.stdio`/`mcp.types`；不整体收集 `mcp`（会导入未安装的 `typer` 等可选 CLI 依赖）。
 - 把 `frontend/dist` 作为 data 文件打进包（`_internal/frontend/dist`），后端通过 `sys._MEIPASS` 定位。
 - 显式 `encoding="utf-8"` 的读写逻辑不变；打包后仍要验证中文路径/中文数据。
-- 当前 Phase 1 使用**单个控制台入口**：`desktop` 前台运行、`Ctrl+C` 停止，`serve`/`sync`/`export`/`coach` 复用同一 exe。`console=False` 的独立 GUI 入口需要托盘/窗口来退出，留到 Phase 3。
+- 当前桌面产物使用**单个控制台入口**：`desktop` 前台运行、`Ctrl+C` 停止，`serve`/`sync`/`export`/`coach` 复用同一 exe。`console=False` 的独立 GUI 入口需要托盘/窗口来退出，留到 Phase 3。
 - macOS 的 `LSMinimumSystemVersion`、`Info.plist` 和图标；Linux 的 `.desktop` 文件和图标均已接入。
 - MCP stdio 使用现有 `sys.stdin`/`sys.stdout` 的 `AsyncFile` 包装，避免 `mcp.server.stdio` 在 Windows 上替换并关闭标准缓冲区导致退出时出现伪异常。
 
-## 4. Windows（exe / MSI）
+## 4. Windows（exe / 安装器）
 
 ### 4.1 构建
 
 ```powershell
 pyinstaller packaging\pyinstaller\mi-fitness-bridge.spec
+ISCC.exe /DMyAppVersion=<version> packaging\windows\mi-fitness-bridge.iss
 ```
 
 - 输出 `dist\mi-fitness-bridge\mi-fitness-bridge.exe` 单目录产物。
@@ -94,26 +106,26 @@ pyinstaller packaging\pyinstaller\mi-fitness-bridge.spec
   - 双击或**无参数运行**：启动 desktop 模式并打开浏览器；控制台保留用于 `Ctrl+C` 停止；
   - `mi-fitness-bridge.exe serve`：MCP stdio/调试，同一 exe；
   - 其他命令（`sync`、`export`、`coach` 等）保持不变。
-- Release CI 将整个目录打包为 `mi-fitness-bridge-<version>-windows-x64.zip`；单文件便携版和双入口（无控制台 desktop）留到后续阶段。
+- Release CI 同时生成便携 zip `mi-fitness-bridge-<version>-windows-x64.zip` 和 Inno Setup 安装器 `...-windows-x64-setup.exe`；单文件便携版和双入口（无控制台 desktop）留到后续阶段。
 
-### 4.2 MSI（Phase 2，未实现）
+### 4.2 Inno Setup 安装器（已实现）
 
-- 推荐 **WiX v4**（生成 MSI）或 **Inno Setup**（生成 exe 安装器，生态更简单）。
-- 默认按用户安装到 `%LOCALAPPDATA%\Programs\MiFitnessBridge`，避免管理员权限。
-- 创建开始菜单快捷方式、可选桌面快捷方式、卸载项。
-- 安装器只写程序文件；用户数据留在 `platformdirs` 目录，卸载时提示是否删除。
-- 卸载不删除钥匙串凭证；提供设置页「删除已保存 Key/账户」或文档说明手动清理。
+- 使用 **Inno Setup**（`packaging/windows/mi-fitness-bridge.iss`）生成按用户安装的 exe 安装器；WiX MSI 本轮未接入。
+- 默认安装到 `%LOCALAPPDATA%\Programs\MiFitnessBridge`，`PrivilegesRequired=lowest`，不需要管理员权限。
+- 创建开始菜单快捷方式、可选桌面快捷方式、卸载项；快捷方式以 `desktop` 参数启动。
+- 安装器只写程序文件；卸载只删除安装目录。SQLite 缓存（`platformdirs`）和钥匙串凭证不会被删除；需要在设置页或系统中手动清理。
+- Release CI 用 Chocolatey 安装 Inno Setup，编译后检查 setup exe 存在。
 
-### 4.3 签名与 SmartScreen（Phase 2，未接入）
+### 4.3 签名与 SmartScreen（已实现，条件式）
 
-- 使用 Authenticode 代码签名证书签 exe 和 MSI；时间戳服务器必须启用。
-- 无签名时 SmartScreen/杀软会拦截；Release 附 `SHA256SUMS.txt`，说明构建来源。
-- 不要为了绕过 SmartScreen 做“免杀”处理；这是安全产品，不是规避检测。
+- 配置 `WINDOWS_CERT_PFX`（base64 编码的 PFX）和 `WINDOWS_CERT_PASSWORD` 时，CI 用 `signtool` 签主 exe 和安装器，并启用 RFC3161 时间戳（`timestamp.digicert.com`）。
+- 未配置证书时跳过签名，构建和发布仍继续；Release notes 会标明 Windows 产物是否已签名。
+- Release 附 `SHA256SUMS.txt`，说明构建来源。无签名时 SmartScreen/杀软可能拦截；不要为了绕过检测做“免杀”处理。
 
 ### 4.4 构建机（已实现）
 
 - GitHub Actions `windows-latest`，Python 3.12；`.github/workflows/release.yml` 由 `vX.Y.Z` tag 触发。
-- 产物上传为 artifact，最后由 release job 汇总并生成 `SHA256SUMS.txt`。
+- CI 安装 Inno Setup，产物上传为 artifact，最后由 release job 汇总并生成 `SHA256SUMS.txt`。
 
 ## 5. macOS（app / dmg）
 
@@ -121,22 +133,23 @@ pyinstaller packaging\pyinstaller\mi-fitness-bridge.spec
 
 - PyInstaller spec 在 macOS 上通过 `BUNDLE` 生成 `Mi Fitness Bridge.app`，`bundle_identifier` 固定为 `io.github.shkyyy18.mi-fitness-data-bridge`。
 - Apple Silicon 用 `macos-15`（arm64；`macos-14` 已于 2026-11-02 退役）；Intel 用 `macos-15-intel`（x86_64，GitHub 托管的最后一个 Intel 镜像）。分别构建并在文件名标注 `arm64`/`x86_64`。
-- Release CI 用 `hdiutil` 生成未公证 DMG；带 Applications 快捷方式的 `create-dmg` 布局留到 Phase 2。
+- `packaging/macos/build-dmg.sh` 用 `ditto` 复制 app、创建 `/Applications` 快捷方式，再由 `hdiutil` 生成压缩 DMG。
 
-### 5.2 签名与公证（Phase 2，未接入）
+### 5.2 签名与公证（已实现，条件式）
 
 ```bash
-codesign --force --deep --options runtime --sign "Developer ID Application: ..." \
-  "dist/Mi Fitness Bridge.app"
+codesign --force --deep --options runtime --timestamp \
+  --sign "Developer ID Application: ..." "dist/Mi Fitness Bridge.app"
 xcrun notarytool submit "Mi Fitness Bridge.dmg" \
-  --apple-id "$APPLE_ID" --team-id "$TEAM_ID" --password "$APP_SPECIFIC_PASSWORD" \
-  --wait
+  --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" \
+  --password "$APPLE_APP_PASSWORD" --wait
 xcrun stapler staple "Mi Fitness Bridge.dmg"
 ```
 
-- 需要 Apple Developer Program、Developer ID Application 证书、App-specific password（存 CI secrets）。
+- 配置 `APPLE_CERT_P12`（base64 编码的 P12）、`APPLE_CERT_PASSWORD`、`APPLE_SIGNING_IDENTITY` 时，CI 创建临时 keychain、签名 `.app` 并校验；配置 `APPLE_ID`、`APPLE_TEAM_ID`、`APPLE_APP_PASSWORD` 时继续公证并 staple DMG。
+- 缺少证书或公证 secrets 时跳过对应步骤，DMG 仍会生成；Release notes 会标明 macOS 产物是已签名/已公证、仅签名还是未签名。
 - `--deep` 只是便捷；更稳妥是逐个签名内部二进制（PyInstaller 的 `.so`/helper）。
-- 未公证的 app 在 Gatekeeper 下需要右键打开；文档要写明，但优先做公证。
+- 未公证的 app 在 Gatekeeper 下需要右键打开；正式发布应配置公证 secrets。
 - macOS Keychain 访问可能弹出授权；测试首次启动的钥匙串读写和“始终允许”。
 
 ## 6. Linux（AppImage / deb）
@@ -144,8 +157,8 @@ xcrun stapler staple "Mi Fitness Bridge.dmg"
 ### 6.1 构建
 
 - 在 **Ubuntu 22.04** 或更老的 glibc 环境构建 PyInstaller 产物；不要在滚动发行版上构建后声称兼容旧系统。
-- AppImage（已实现）：PyInstaller 目录 + `packaging/linux/AppRun` + `.desktop` + 生成的 PNG 图标，由 `appimagetool` 打包；CI 使用 `--appimage-extract-and-run`，不依赖 FUSE。
-- `.deb`（Phase 2，未实现）：`fpm` 或 `dh_make`/`dpkg-deb`；依赖 `libsecret-1-0`（Secret Service）、`libfuse2`（AppImage 运行时）。
+- AppImage（已实现）：`packaging/linux/build-appimage.sh` 组装 PyInstaller 目录、`AppRun`、`.desktop` 和 PNG 图标，由 `appimagetool` 打包；CI 使用 `--appimage-extract-and-run`，不依赖 FUSE。`APPIMAGETOOL` 可复用已下载的工具。
+- `.deb`（已实现）：`packaging/linux/build-deb.sh` 用 `dpkg-deb --build --root-owner-group` 生成 `linux-amd64.deb`；程序安装在 `/opt/mi-fitness-bridge`，`/usr/bin/mi-fitness-bridge` 为符号链接，包含 `.desktop` 与 hicolor 图标。`Depends: libsecret-1-0`，`Recommends: xdg-utils`。
 - `.rpm`/Flatpak 可选；Flatpak 需要 `--filesystem` 访问用户数据目录，注意沙箱与钥匙串权限。
 
 ### 6.2 钥匙串
@@ -156,7 +169,7 @@ xcrun stapler staple "Mi Fitness Bridge.dmg"
 
 ### 6.3 桌面集成
 
-- `.desktop`：`Exec=mi-fitness-bridge desktop`、`Terminal=true`、图标、类别 `Utility;Sports;`。Phase 1 保留终端窗口，便于 `Ctrl+C` 停止本地服务；托盘/原生窗口后再改回 `Terminal=false`。
+- `.desktop`：`Exec=mi-fitness-bridge desktop`、`Terminal=true`、图标、类别 `Utility;Sports;`。当前保留终端窗口，便于 `Ctrl+C` 停止本地服务；托盘/原生窗口后再改回 `Terminal=false`。
 - 默认浏览器打开本地页面；如果用户使用 Wayland，`webbrowser.open` 通常可用。
 
 ## 7. Android（APK/AAB）可行性
@@ -182,7 +195,7 @@ xcrun stapler staple "Mi Fitness Bridge.dmg"
 6. 扫码登录/整段 Cookie 粘贴的 UI 保持一致；所有网络请求仍由后端发起。
 7. 仍然不做公网/多用户/托管代理；Android 端也不接受远程连接。
 
-**本轮交付建议**：桌面三平台先落地；Android 仅提供可行性说明和 Phase 2 backlog，不发布 APK。
+**本轮交付**：桌面三平台 Phase 1/2 已落地；Android 仅提供可行性说明和后续 backlog，不发布 APK。
 
 ## 8. CI/CD 与发版流程
 
@@ -192,26 +205,27 @@ xcrun stapler staple "Mi Fitness Bridge.dmg"
 
 | Job | Runner | 产物 |
 | --- | --- | --- |
-| test | 复用 `ci.yml`（Python 3.11/3.12/3.13、minimum-mcp、coach、frontend） | pytest、ruff、类型检查 |
+| test | 复用 `ci.yml`（Python 3.11/3.12/3.13、minimum-mcp、coach、frontend、windows-installer） | pytest、ruff、类型检查、Inno 脚本编译 |
 | version | ubuntu-latest | 版本一致性 + tag 检查、`release-notes.md` |
 | frontend | ubuntu-latest + pnpm | `frontend/dist` artifact |
-| windows | windows-latest | `mi-fitness-bridge-<version>-windows-x64.zip`（PyInstaller 单目录） |
-| macos-arm64 | macos-15 | `mi-fitness-bridge-<version>-macos-arm64.dmg` |
-| macos-x86_64 | macos-15-intel | `mi-fitness-bridge-<version>-macos-x86_64.dmg` |
-| linux | ubuntu-22.04 | `mi-fitness-bridge-<version>-linux-x86_64.AppImage` |
-| release | ubuntu-latest | 汇总 artifact、`SHA256SUMS.txt`、GitHub Release |
+| windows | windows-latest | `...-windows-x64.zip`（便携单目录）+ `...-windows-x64-setup.exe`（Inno Setup） |
+| macos-arm64 | macos-15 | `...-macos-arm64.dmg`（含 Applications 快捷方式） |
+| macos-x86_64 | macos-15-intel | `...-macos-x86_64.dmg` |
+| linux | ubuntu-22.04 | `...-linux-x86_64.AppImage` + `...-linux-amd64.deb` |
+| release | ubuntu-latest | 汇总 artifact、`SHA256SUMS.txt`、签名状态、GitHub Release |
 
 - 构建前统一版本号：`pyproject.toml`、`src/mi_fitness_mcp/__init__.py`、`frontend/package.json`、`server.json`；`scripts/check_versions.py --tag ...` 在 version job 中强制检查。
-- 发布说明由 `scripts/release_notes.py` 从 `CHANGELOG.md` 提取，并自动附加“非官方/实验性”、Android 暂不支持、校验和提示。
+- 发布说明由 `scripts/release_notes.py` 从 `CHANGELOG.md` 提取，并自动附加“非官方/实验性”、Android 暂不支持、校验和提示；release job 再附加 Windows/macOS 的实际签名状态。
+- Windows job 用 Chocolatey 安装 Inno Setup；macOS job 在有 secrets 时导入临时 keychain、codesign、公证并 staple。
 - Release job 使用 `gh release create/edit`；重复运行会覆盖附件并更新说明。
 - 生成 `SHA256SUMS.txt`；GitHub artifact attestations / sigstore 签名仍为可选后续项。
 
-### 8.2 签名 Secrets（Phase 2，未接入）
+### 8.2 签名 Secrets（已接入，条件式）
 
-- Windows：`WINDOWS_CERT_PFX`、`WINDOWS_CERT_PASSWORD`。
-- macOS：`APPLE_CERT_P12`、`APPLE_CERT_PASSWORD`、`APPLE_ID`、`APPLE_TEAM_ID`、`APPLE_APP_PASSWORD`。
-- Linux 包签名（可选）：GPG key。
-- 当前 CI 产物未签名；接入时用 `if` 条件判断 secrets，缺少证书时构建未签名产物而不是失败，并在 Release 说明中标注。
+- Windows：`WINDOWS_CERT_PFX`（base64 编码的 PFX）、`WINDOWS_CERT_PASSWORD`。CI 用 `signtool` 签主 exe 和安装器，时间戳服务器为 `timestamp.digicert.com`。
+- macOS：`APPLE_CERT_P12`（base64 编码的 P12）、`APPLE_CERT_PASSWORD`、`APPLE_SIGNING_IDENTITY`（如 `Developer ID Application: Name (TEAMID)`）、`APPLE_ID`、`APPLE_TEAM_ID`、`APPLE_APP_PASSWORD`。CI 创建临时 keychain，签 `.app` 后公证并 staple DMG。
+- Linux 包签名（可选 GPG）本轮未接入。
+- 缺少对应 secrets 时跳过签名/公证步骤，构建和发布继续；Release notes 的“Artifact signing”段会标明实际状态。不要把证书、P12/PFX、密码或 app-specific password 提交到仓库。
 
 ### 8.3 版本与更新
 
@@ -231,12 +245,15 @@ xcrun stapler staple "Mi Fitness Bridge.dmg"
 - SQLite 数据库在平台数据目录；升级不丢数据；导出 UTF-8/BOM 正常。
 - MCP `serve` 仍可用（控制台入口）；同一数据库进程锁正常；stdin EOF 退出时 stderr 无伪 traceback。
 - `frontend/dist` 被打进包，`/` 能加载看板，`/api`、`/docs`、`/openapi.json` 不被 SPA 回退吞掉。
+- Windows 安装器按用户安装、创建快捷方式、卸载不删除 SQLite/钥匙串；便携 zip 可独立运行。
+- Linux `.deb` 安装到 `/opt/mi-fitness-bridge`，`/usr/bin` 符号链接、`.desktop` 和图标可用；AppImage 可直接运行。
+- macOS DMG 含 Applications 快捷方式；配置签名/公证 secrets 时 Gatekeeper 校验通过。
 - 无遥测、无外部字体/地图/QR 服务；Electron/Tauri 如使用需自查网络请求。
-- 当前产物未签名/未公证；`SHA256SUMS.txt` 可校验；README/Release 说明实验性/非官方。
+- `SHA256SUMS.txt` 可校验所有附件；Release notes 标明签名/公证状态和实验性/非官方声明。未配置 secrets 的产物未签名，不应声称已签名。
 
 ## 10. 排期建议
 
 1. **Phase 1（已完成，2026-11-28）**：FastAPI 托管前端 + `desktop` 命令 + PyInstaller 单目录；Windows zip、macOS app/DMG、Linux AppImage 三平台 Release CI；版本检查、发布说明和校验和。
-2. **Phase 2**：MSI/Inno Setup、Linux `.deb`、代码签名与公证（需要证书 secrets）、带 Applications 快捷方式的 DMG。
+2. **Phase 2（已完成，2026-11-28）**：Inno Setup 按用户安装器、Linux `.deb`、带 Applications 快捷方式的 DMG，以及条件式 Authenticode 签名和 Apple 签名/公证；WiX MSI 与 Linux GPG 签名未接入。
 3. **Phase 3**：可选 pywebview/Tauri 原生壳（可去掉控制台窗口）、托盘、自动更新。
 4. **Phase 4（可选）**：Android Chaquopy 原型；不承诺发布日期，不进入核心发布门禁。

@@ -21,7 +21,7 @@ This project supports **local, single-user** deployment only. Do not deploy it p
 | CLI sync and export | `pip install -e .` | `mi-fitness-bridge sync/export` | Backup, CSV/JSON, scripts |
 | Local MCP | `pip install -e .` | `mi-fitness-bridge serve` | Local MCP / AI clients |
 | Local web dashboard | `pip install -e '.[web]'` + frontend | `mi-fitness-bridge web` + `pnpm dev` | Browser analysis |
-| Desktop mode (bundled frontend) | `pip install -e '.[web]'` + `pnpm build`, or a release package | `mi-fitness-bridge desktop` | One-command local dashboard |
+| Desktop mode (bundled frontend) | `pip install -e '.[web]'` + `pnpm build`, or a release zip/setup.exe/dmg/AppImage/deb | `mi-fitness-bridge desktop` | One-command local dashboard |
 | Optional coach | `pip install -e '.[coach]'` (with web: `'.[coach,web]'`) | `mi-fitness-bridge coach ...` | Goals and training plans |
 
 ### Shortest path (CLI + web dashboard)
@@ -202,7 +202,9 @@ mi-fitness-bridge desktop --db <path>     # explicit SQLite cache
 - Binds `127.0.0.1` only and runs in the foreground; `Ctrl+C` stops it. Packaged builds keep a console window so the local service can be stopped (a native window/tray is a later phase).
 - When `frontend/dist` is present, `/` serves the dashboard and SPA routes such as `/settings` fall back to `index.html`; `/api`, `/docs`, and `/openapi.json` are never swallowed by the fallback.
 - A backend-served build receives the runtime configuration `{"apiBase":"/api"}`. Static synthetic demo builds do not, and keep their demo badge.
-- If no build is found, the server still starts with the API only. Platform artifacts and release CI: [packaging](docs/packaging.md).
+- If no build is found, the server still starts with the API only.
+- Release packages include a Windows portable zip, an Inno Setup per-user installer (default `%LOCALAPPDATA%\Programs\MiFitnessBridge`), a macOS DMG with an Applications shortcut, a Linux AppImage, and a `.deb`. Uninstalling removes program files only; the SQLite cache and keyring credentials are left untouched.
+- Packaging, signing/notarization, and artifact names: [packaging](docs/packaging.md).
 
 ### 6. Local MCP server (optional)
 
@@ -268,7 +270,7 @@ Local goals, profiles, and deterministic template plans work without an LLM. Rem
 | Coach goals/plans | `mi-fitness-bridge coach ...` | [Coach](docs/coach.md) |
 | Offline validation | `python examples/synthetic_demo.py` | [Compatibility](docs/compatibility.md) |
 | Tests and lint | `python -m pytest -q -p no:cacheprovider` / `python -m ruff check src tests scripts packaging` | [CONTRIBUTING.md](CONTRIBUTING.md) |
-| Packaging and release | `pyinstaller packaging/pyinstaller/mi-fitness-bridge.spec`; push a `vX.Y.Z` tag for Release CI | [Packaging plan](docs/packaging.md) |
+| Packaging and release | `pyinstaller packaging/pyinstaller/mi-fitness-bridge.spec`; push a `vX.Y.Z` tag for Release CI (zip/setup.exe/dmg/AppImage/deb) | [Packaging plan](docs/packaging.md) |
 | Release checks | Follow the checklist | [Release checklist](docs/release-checklist.md) |
 
 ## Documentation map
@@ -283,7 +285,7 @@ Local goals, profiles, and deterministic template plans work without an LLM. Rem
 | [docs/mcp-tool-contracts.md](docs/mcp-tool-contracts.md) | MCP tool contracts and pagination semantics |
 | [docs/workout-detail-feasibility.md](docs/workout-detail-feasibility.md) | FDS per-second detail protocol, support, limits |
 | [docs/设计手稿.md](docs/设计手稿.md) | Frontend page design |
-| [docs/packaging.md](docs/packaging.md) | Desktop mode, PyInstaller onedir, Windows/macOS/Linux release CI, signing, Android feasibility |
+| [docs/packaging.md](docs/packaging.md) | Desktop mode, PyInstaller, Windows/macOS/Linux installers and release CI, conditional signing/notarization, Android feasibility |
 | [docs/release-checklist.md](docs/release-checklist.md) | Release and real-account pilot gates |
 | [SECURITY.md](SECURITY.md) | Sensitive data, vulnerability reporting, LLM egress |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Contributions, tests, licensing |

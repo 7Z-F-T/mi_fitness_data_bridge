@@ -51,7 +51,13 @@ ICON = str(_icon) if _icon is not None and _icon.is_file() else None
 # optional CLI/style extras that are not installed (for example mcp.cli ->
 # typer). The optional Anthropic SDK is guarded for minimal installs.
 hiddenimports = ["mcp.server", "mcp.server.stdio", "mcp.types"]
-for _module in ("uvicorn", "keyring.backends", "anthropic"):
+for _module in (
+    "uvicorn",
+    "keyring.backends",
+    "secretstorage",
+    "jeepney",
+    "anthropic",
+):
     if importlib.util.find_spec(_module) is not None:
         hiddenimports += collect_submodules(_module)
 

@@ -24,6 +24,8 @@ The optional QR sign-in flow is explicitly triggered, experimental, and rate-lim
 
 `mi-fitness-bridge desktop` serves the built dashboard and the API from the same loopback origin (`127.0.0.1` only) and opens the local browser. Release artifacts must not contain `.env.local`, SQLite databases, exports, logs, real credentials, or health records. Generated icons contain no user data. Unsigned/unnotarized builds must be labeled as such in the release notes. Do not add public hosting, non-loopback binds, telemetry, or automatic uploads to the packaging path.
 
+The Windows installer is per-user (`%LOCALAPPDATA%\Programs`) and its uninstaller leaves the SQLite cache and keyring credentials in place; the Linux `.deb` installs under `/opt` and likewise does not remove user data. Signing certificates, P12/PFX files, passwords, and app-specific passwords belong only in CI secrets, never in the repository or build scripts. Authenticode signing and Apple codesign/notarization run only when those secrets are configured; otherwise the artifacts are explicitly marked unsigned.
+
 ## Optional coach and LLM egress
 
 The `coach` extension is optional and off by default. Its API keys live only in the OS keyring, are configured through interactive `mi-fitness-bridge coach setup` or the loopback web Settings page, and are never accepted in CLI flags, MCP arguments, environment variables, HTTP responses, or `config.json`. The only HTTP request-body path is `POST /api/settings/coach` on loopback with the settings confirmation header.

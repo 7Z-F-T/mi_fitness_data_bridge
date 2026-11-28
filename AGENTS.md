@@ -46,7 +46,8 @@ mi-fitness-bridge coach status
 - 安装包/构建产物不得包含 `.env.local`、数据库、导出、日志、真实凭证或健康数据；发布前验证只用合成/测试数据。
 - `frontend/dist`、`packaging/icons/*.png|*.ico|*.icns`、`build/`、`dist/` 是生成物，不入库；`packaging/icons/icon.svg` 是源文件。
 - Release 由 `vX.Y.Z` tag 触发；打 tag 前先通过 `python scripts/check_versions.py --tag ...`，并把 `CHANGELOG.md` 的 `[Unreleased]` 提升为对应版本小节。
-- 签名/公证需要证书 secrets；缺少时构建未签名产物并在 Release 说明中标注，不得加入绕过 SmartScreen/杀毒检测的步骤。
+- Windows 安装器必须按用户安装（`PrivilegesRequired=lowest`）；卸载只删除程序文件，不得删除 SQLite 缓存、导出或钥匙串凭证。Linux `.deb` 同样不得在卸载时删除用户数据。
+- 签名/公证只允许通过 CI secrets（`WINDOWS_CERT_PFX`/`WINDOWS_CERT_PASSWORD`、Apple 证书/公证 secrets）注入；不得把证书、P12/PFX、密码或 app-specific password 提交到仓库，也不得加入绕过 SmartScreen/杀毒检测的步骤。缺少 secrets 时构建未签名产物并在 Release 说明中标注。
 
 ## 既有工作规则（原文保留）
 

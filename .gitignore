@@ -31,6 +31,7 @@ packaging/icons/*.png
 packaging/icons/*.ico
 packaging/icons/*.icns
 AppDir/
+dist-installer/
 
 # AI assistant local files
 CLAUDE.md

@@ -1,0 +1,13 @@
+Package: mi-fitness-bridge
+Version: @VERSION@
+Section: utils
+Priority: optional
+Architecture: amd64
+Depends: libsecret-1-0
+Recommends: xdg-utils
+Maintainer: 7Z-F-T <7Z-F-T@users.noreply.github.com>
+Homepage: https://github.com/7Z-F-T/mi_fitness_data_bridge
+Description: Local-first Mi Fitness data bridge and dashboard
+ Local-only desktop dashboard and MCP bridge for the user's own Mi Fitness
+ cache. Binds to 127.0.0.1 only; credentials stay in the OS keyring. This
+ package contains the PyInstaller bundle and the built frontend.

@@ -4,11 +4,18 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+- Add the Phase 2 release packaging:
+  - Windows: Inno Setup per-user installer (`...-windows-x64-setup.exe`) installed under `%LOCALAPPDATA%\Programs\MiFitnessBridge`, with Start Menu and optional desktop shortcuts. The uninstaller removes program files only; the SQLite cache and OS keyring credentials are left untouched. The portable onedir zip remains available.
+  - Linux: build a `.deb` with `dpkg-deb` (program under `/opt/mi-fitness-bridge`, `/usr/bin` symlink, `.desktop` and hicolor icon, `Depends: libsecret-1-0`) in addition to the AppImage. Both are produced by reusable scripts under `packaging/linux/`.
+  - macOS: the DMG now contains the `.app` bundle and an `Applications` shortcut created with `hdiutil`.
+  - Conditional signing/notarization: `WINDOWS_CERT_PFX`/`WINDOWS_CERT_PASSWORD` enable Authenticode signing of the executable and installer with a timestamp; Apple certificate/notary secrets enable Developer ID codesign, notarization, and stapling. Missing secrets skip the corresponding step without failing the build, and release notes record the actual signing status.
+  - Add `packaging/windows/mi-fitness-bridge.iss`, Linux/macOS build scripts, a Linux `.deb` layout test, and static installer/DMG/workflow invariants. Release assets now include zip, setup exe, DMG, AppImage, `.deb`, and `SHA256SUMS.txt`. WiX MSI and Linux GPG signing remain optional/unimplemented.
+
 - Add the Phase 1 desktop packaging path:
   - New `mi-fitness-bridge desktop`: reserves a loopback socket (8765 with an ephemeral fallback), serves the FastAPI app on `127.0.0.1` only, opens the default browser after startup, and stops on `Ctrl+C`; supports `--no-browser` and `--db`. The packaged executable starts desktop mode when run without arguments; explicit commands still work.
   - FastAPI now serves `frontend/dist` at `/` when present (repository checkout, `MI_FITNESS_WEB_DIST`, or PyInstaller `_MEIPASS`), falls back to `index.html` for SPA routes without swallowing `/api`, `/docs`, or `/openapi.json`, and injects `window.__MI_FITNESS_RUNTIME__={"apiBase":"/api"}` so backend-served builds use same-origin data. Static synthetic demo builds do not receive the marker and keep their demo data.
   - Add `packaging/pyinstaller/mi-fitness-bridge.spec` (onedir, bundled frontend, keyring/uvicorn/anthropic collection), `packaging/linux/AppRun` + `.desktop`, and pure-Python icon generation (`scripts/generate_icons.py` → PNG/ICO/ICNS).
-  - Add tag-driven `.github/workflows/release.yml`: reuses `ci.yml` via `workflow_call`, checks versions, extracts release notes from `CHANGELOG.md`, builds Windows zip, macOS arm64/x86_64 DMGs, and a Linux x86_64 AppImage, then publishes `SHA256SUMS.txt` and a GitHub Release. Signing/notarization, MSI/Inno Setup, `.deb`, native shells, auto-update, and Android remain future phases.
+  - Add tag-driven `.github/workflows/release.yml`: reuses `ci.yml` via `workflow_call`, checks versions, extracts release notes from `CHANGELOG.md`, builds Windows zip, macOS arm64/x86_64 DMGs, and a Linux x86_64 AppImage, then publishes `SHA256SUMS.txt` and a GitHub Release. Signing/notarization and installers are added in the Phase 2 entry above; native shells, auto-update, and Android remain future phases.
   - Fix frozen MCP `serve` shutdown: wrap the existing text stdio streams in `anyio.wrap_file` instead of letting `mcp.server.stdio` replace/close the buffers, removing a spurious Windows `I/O operation on closed file` traceback on stdin EOF.
   - Align `frontend/package.json` with the Python version and add a direct `anyio>=4.5` dependency for the stdio wrapper; add synthetic tests for static hosting, desktop port/browser behavior, version consistency, release-note extraction, and generated icons. No real account, device, keyring, or Xiaomi/LLM endpoint is used.
 
