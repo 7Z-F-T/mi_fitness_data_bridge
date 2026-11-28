@@ -550,5 +550,7 @@ export interface FitnessApi {
   startSync(options?: {
     dataTypes?: string[]
     full?: boolean
+    startDate?: string
+    endDate?: string
   }): Promise<SyncStartResponse>
 }

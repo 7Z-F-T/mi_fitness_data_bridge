@@ -13,7 +13,7 @@ import logging
 import sqlite3
 import uuid
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, cast
 
@@ -25,6 +25,7 @@ from mi_fitness_mcp.storage import Database
 from mi_fitness_mcp.web.exceptions import (
     CredentialsMissingError,
     InvalidDataTypesError,
+    InvalidSyncRangeError,
     SyncInProgressError,
 )
 from mi_fitness_mcp.web.schemas import (
@@ -49,6 +50,34 @@ SUPPORTED_DATA_TYPES = (
 )
 
 _VALID_RUN_STATUSES = {"ok", "partial", "error", "running", "cancelled"}
+
+# The dashboard exposes one month at a time so a backfill cannot turn into an
+# unbounded cloud request. 31 inclusive days covers every calendar month.
+MAX_SYNC_RANGE_DAYS = 31
+
+
+def _validate_sync_range(
+    start_date: str | None, end_date: str | None
+) -> tuple[str | None, str | None]:
+    """Validate an optional explicit range and return normalized ISO dates."""
+    if (start_date is None) != (end_date is None):
+        raise InvalidSyncRangeError("开始日期和结束日期必须同时提供。")
+    if start_date is None:
+        return None, None
+
+    assert end_date is not None
+    try:
+        start = date.fromisoformat(start_date)
+        end = date.fromisoformat(end_date)
+    except (TypeError, ValueError) as exc:
+        raise InvalidSyncRangeError("日期格式必须为 YYYY-MM-DD。") from exc
+    if start > end:
+        raise InvalidSyncRangeError("开始日期不能晚于结束日期。")
+    if (end - start).days + 1 > MAX_SYNC_RANGE_DAYS:
+        raise InvalidSyncRangeError(
+            f"单次同步最多 {MAX_SYNC_RANGE_DAYS} 天，请缩短范围或按月分批同步。"
+        )
+    return start.isoformat(), end.isoformat()
 
 
 def _legacy_utc(value: Any) -> str | None:
@@ -103,6 +132,8 @@ class SyncCoordinator:
         data_types: list[str] | None = None,
         *,
         full: bool = False,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> str:
         if self.is_active:
             raise SyncInProgressError()
@@ -113,6 +144,7 @@ class SyncCoordinator:
         unknown = [item for item in requested if item not in SUPPORTED_DATA_TYPES]
         if unknown:
             raise InvalidDataTypesError(details={"dataTypes": unknown})
+        start_date, end_date = _validate_sync_range(start_date, end_date)
 
         user_id, pass_token = load_mi_fitness_token()
         if not user_id or not pass_token:
@@ -124,7 +156,9 @@ class SyncCoordinator:
         self._last_error_code = None
         self._last_error_message = None
         self._task = asyncio.create_task(
-            self._run(sync_id, requested, full, user_id, pass_token)
+            self._run(
+                sync_id, requested, full, start_date, end_date, user_id, pass_token
+            )
         )
         return sync_id
 
@@ -133,6 +167,8 @@ class SyncCoordinator:
         sync_id: str,
         data_types: list[str],
         full: bool,
+        start_date: str | None,
+        end_date: str | None,
         user_id: str,
         pass_token: str,
     ) -> None:
@@ -180,6 +216,8 @@ class SyncCoordinator:
                 try:
                     result = await sync_service.sync_data_type(
                         data_type,
+                        start_date=start_date,
+                        end_date=end_date,
                         force_full=full,
                         sync_id=sync_id,
                         source="web",

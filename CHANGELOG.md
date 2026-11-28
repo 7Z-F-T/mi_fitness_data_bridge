@@ -4,6 +4,17 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+- Add an explicit date-range mode to the dashboard Sync panel:
+  - The panel now explains that the existing “full sync” only ignores the watermark and still uses the default 30-day lookback; it is not an all-history sync.
+  - New “date range” mode supports a quick month picker plus editable start/end dates. One request is limited to 31 inclusive days in both the UI and `POST /api/sync` (`startDate`/`endDate`); invalid pairs return `INVALID_SYNC_RANGE`. Explicit dates override the watermark and re-syncing is idempotent.
+  - The status list shows the last requested range per dataset. Web API and frontend contract docs are updated; synthetic tests cover range passing and validation.
+
+- Add a workout leaderboard to the summary page:
+  - Works on the currently selected day/week/month/year period and ranks individual workouts rather than activity totals.
+  - Filter by activity type (cycling, running, walking, swimming, strength, other) with per-type counts; **All** is the default. Types without workouts in the period are hidden, and the selected type is shown in the subtitle.
+  - Sort by pace (default, fastest first), duration, calories, or distance (highest first); the sorted column is highlighted and missing values are excluded instead of ranked.
+  - Shows the top 10 with an expand control, highlights the top three ranks, and reuses the existing workout detail drawer. No API, sync, or storage changes.
+
 - Add first-run database onboarding and path management:
   - New `GET /api/system/status` reports the database path, source (`cli`/`env`/`config`/`default`), state (`missing`/`uninitialized`/`ready`/`invalid`), whether data exists, and whether initialization/switching is allowed; it never creates or modifies the database.
   - New `POST /api/database/initialize` creates or migrates the schema at the current path without deleting data. New `POST /api/database/switch` validates an absolute `.db`/`.sqlite`/`.sqlite3` path, creates/migrates that file, and persists the choice in `config.json` without moving or deleting the old cache. Both require `X-Mi-Fitness-Confirm: database`; switching is refused while a sync is active or when the path came from `--db`/`MI_FITNESS_DB_PATH`.

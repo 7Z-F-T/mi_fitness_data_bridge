@@ -107,6 +107,8 @@ export function createHttpApi(baseUrl: string): FitnessApi {
         body: JSON.stringify({
           dataTypes: options.dataTypes,
           full: options.full ?? false,
+          startDate: options.startDate,
+          endDate: options.endDate,
         }),
       })
     },

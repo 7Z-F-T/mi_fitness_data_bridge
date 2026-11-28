@@ -6,7 +6,7 @@ matching the TypeScript contract in ``frontend/src/api/types.ts``.
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -221,6 +221,8 @@ class SyncRequest(BaseModel):
 
     data_types: list[str] | None = None
     full: bool = False
+    start_date: date | None = None
+    end_date: date | None = None
 
 
 class SyncStartResponse(ApiModel):

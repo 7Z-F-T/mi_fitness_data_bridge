@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import asyncio
 
+import pytest
+
 import mi_fitness_mcp.web.sync as sync_module
+from mi_fitness_mcp.web.exceptions import InvalidSyncRangeError
 from mi_fitness_mcp.web.sync import SyncCoordinator
 
 
@@ -22,15 +25,22 @@ class FakeAdapter:
 
 
 class FakeSyncService:
-    calls: list[tuple[str, bool, str]] = []
+    calls: list[tuple[str, bool, str, str | None, str | None]] = []
 
     def __init__(self, *args, **kwargs):
         pass
 
     async def sync_data_type(
-        self, data_type, force_full=False, *, sync_id=None, source="cli"
+        self,
+        data_type,
+        start_date=None,
+        end_date=None,
+        force_full=False,
+        *,
+        sync_id=None,
+        source="cli",
     ):
-        self.calls.append((data_type, force_full, source))
+        self.calls.append((data_type, force_full, source, start_date, end_date))
         return {"status": "ok", "added": 1, "updated": 0, "skipped": 0}
 
 
@@ -60,8 +70,61 @@ def test_sync_coordinator_runs_background_task_and_invalidates(tmp_path, monkeyp
     assert status.active is False
     assert status.state == "completed"
     assert status.sync_id == sync_id
-    assert FakeSyncService.calls == [("sleep", False, "web")]
+    assert FakeSyncService.calls == [("sleep", False, "web", None, None)]
     assert invalidated == [True]
+
+
+@pytest.mark.parametrize(
+    ("start_date", "end_date"),
+    [
+        ("2026-09-01", "2026-09-30"),
+        ("2026-01-01", "2026-01-31"),
+    ],
+)
+def test_sync_coordinator_passes_explicit_range(
+    tmp_path, monkeypatch, start_date, end_date
+):
+    monkeypatch.setattr(
+        sync_module, "load_mi_fitness_token", lambda: ("synthetic-user", "token")
+    )
+    monkeypatch.setattr(sync_module, "MiFitnessCloudAdapter", FakeAdapter)
+    monkeypatch.setattr(sync_module, "SyncService", FakeSyncService)
+    FakeSyncService.calls = []
+
+    coordinator = SyncCoordinator(tmp_path / "sync-range.db")
+
+    async def run():
+        await coordinator.start(
+            ["sleep"], start_date=start_date, end_date=end_date
+        )
+        assert coordinator._task is not None
+        await coordinator._task
+
+    asyncio.run(run())
+    assert FakeSyncService.calls == [
+        ("sleep", False, "web", start_date, end_date)
+    ]
+
+
+@pytest.mark.parametrize(
+    ("start_date", "end_date"),
+    [
+        ("2026-09-01", None),
+        (None, "2026-09-30"),
+        ("2026-09-30", "2026-09-01"),
+        ("2026-09-01", "2026-10-02"),
+    ],
+)
+def test_sync_coordinator_rejects_invalid_range(tmp_path, start_date, end_date):
+    coordinator = SyncCoordinator(tmp_path / "sync-invalid-range.db")
+
+    async def run():
+        await coordinator.start(
+            ["sleep"], start_date=start_date, end_date=end_date
+        )
+
+    with pytest.raises(InvalidSyncRangeError):
+        asyncio.run(run())
 
 
 def test_sync_coordinator_rejects_missing_credentials(tmp_path, monkeypatch):

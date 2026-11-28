@@ -12,7 +12,7 @@ Local-first web dashboard for the data exported by **mi-fitness-data-bridge**.
 | Route | Page | Contents |
 | --- | --- | --- |
 | `/` | 首页 / Home | Today's steps, active calories, sleep stages and score, heart-rate curve, 7-day steps, recent workouts with a detail drawer |
-| `/summary` | 运动总结 / Workouts | Day/week/month/year switch, KPI cards, training trend, activity mix, workout list |
+| `/summary` | 运动总结 / Workouts | Day/week/month/year switch, KPI cards, training trend, activity mix, workout leaderboard (all/activity-type filter; pace, duration, calories, distance sort), workout list |
 | `/goals` | 目标与教练 / Goals & coach | Local goals, deterministic training profile, AI goal suggestions, and training plans |
 | `/settings` | 设置 / Settings | Xiaomi account re-login (whole-cookie paste, two values, or experimental QR scan), and optional AI provider/model/key/consent configuration |
 
@@ -98,7 +98,10 @@ envelopes, sync history, account selection, and security notes.
 The header **Sync** panel calls `GET /api/sync/status` to show each dataset's
 last sync time/status and starts an incremental sync by default via
 `POST /api/sync` with the required `X-Mi-Fitness-Confirm: sync` header. A full
-sync checkbox maps to `full=true`.
+sync checkbox maps to `full=true`, which ignores the watermark but still uses
+the default lookback window (30 days) — it is not an all-history sync. The
+panel also offers a date range mode with a quick month picker; one request is
+limited to 31 inclusive days and the selected range overrides the watermark.
 
 ### API contract
 
@@ -127,7 +130,7 @@ Paths below are relative to `VITE_API_BASE_URL` (for example
 | `GET/POST /coach/plans...` | Plan list/detail/generate/activate/archive; writes need the coach confirmation header |
 | `POST /coach/recommendations` | Rule suggestions, or AI suggestions with `useLlm` + `consent` |
 | `GET /sync/status` | `SyncStatus` (active state + per-dataset last status/counts/source) |
-| `POST /sync` | `SyncStartResponse`; headers `Content-Type: application/json`, `X-Mi-Fitness-Confirm: sync`; body `{dataTypes?, full?}`; starts a background sync |
+| `POST /sync` | `SyncStartResponse`; headers `Content-Type: application/json`, `X-Mi-Fitness-Confirm: sync`; body `{dataTypes?, full?, startDate?, endDate?}`; starts a background sync; explicit dates are inclusive and limited to 31 days |
 
 Mapping to the bridge's SQLite tables:
 

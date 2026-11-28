@@ -203,8 +203,9 @@ def sync_status(coordinator: SyncCoordinatorDep) -> SyncStatus:
     status_code=202,
     summary="启动本地同步",
     description=(
-        "使用本机钥匙串中已配置的小米凭证，按上次同步水位执行增量同步；"
-        "full=true 时忽略水位但仍受日期范围限制。请求必须带 "
+        "使用本机钥匙串中已配置的小米凭证同步数据。省略 startDate/endDate 时按上次"
+        "同步水位增量同步；显式提供日期时只同步该闭区间（最多 31 天）并忽略水位。"
+        "full=true 只忽略水位，仍受日期范围或默认回看窗口限制。请求必须带 "
         "`X-Mi-Fitness-Confirm: sync`，不会在 HTTP 中接收任何凭证。"
     ),
     tags=["sync"],
@@ -226,5 +227,10 @@ async def start_sync(
     coordinator: SyncCoordinatorDep,
     _confirmed: SyncConfirmationDep,
 ) -> SyncStartResponse:
-    sync_id = await coordinator.start(payload.data_types, full=payload.full)
+    sync_id = await coordinator.start(
+        payload.data_types,
+        full=payload.full,
+        start_date=payload.start_date.isoformat() if payload.start_date else None,
+        end_date=payload.end_date.isoformat() if payload.end_date else None,
+    )
     return SyncStartResponse(sync_id=sync_id)

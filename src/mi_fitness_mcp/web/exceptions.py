@@ -254,6 +254,12 @@ class InvalidDataTypesError(ApiError):
     message = "包含不支持的数据类型，请检查后重试。"
 
 
+class InvalidSyncRangeError(ApiError):
+    status_code = 422
+    code = "INVALID_SYNC_RANGE"
+    message = "同步时间段不合法：开始和结束日期需同时提供，单次最多 31 天。"
+
+
 class CoachConfirmationError(ApiError):
     status_code = 403
     code = "COACH_CONFIRMATION_REQUIRED"

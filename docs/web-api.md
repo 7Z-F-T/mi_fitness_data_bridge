@@ -472,13 +472,19 @@ X-Mi-Fitness-Confirm: sync
 请求体：
 
 ```json
-{"dataTypes": ["sleep"], "full": false}
+{
+  "dataTypes": ["sleep"],
+  "full": false,
+  "startDate": "2026-09-01",
+  "endDate": "2026-09-30"
+}
 ```
 
 - `dataTypes` 省略时同步全部支持的类型；空数组非法。
-- `full=false` 为默认增量模式：从 `sync_state.last_record_timestamp` 继续；没有水位时使用配置的默认回看窗口（默认 30 天）。
-- `full=true` 忽略水位，但仍受日期范围/默认回看窗口限制。
-- 请求体中的 `passToken`、`pass_token` 等未知字段会返回 `422`。
+- 省略 `startDate`/`endDate` 时为默认增量模式：从 `sync_state.last_record_timestamp` 继续；没有水位时使用配置的默认回看窗口（默认 30 天）。
+- `startDate`/`endDate` 必须同时提供，使用 `YYYY-MM-DD`，包含首尾日期；单次最多 31 天。显式日期会忽略水位，只同步该范围。
+- `full=true` 忽略水位，但仍受显式日期或默认回看窗口限制；它不会扩大日期范围，也不会同步全部历史。
+- 请求体中的 `passToken`、`pass_token` 等未知字段会返回 `422`；日期缺失一半、顺序颠倒或超过 31 天返回 `422 INVALID_SYNC_RANGE`。
 
 成功返回 `202 Accepted`：
 
@@ -536,6 +542,7 @@ X-Mi-Fitness-Confirm: sync
 | 422 | `COACH_SETTINGS_INVALID` | AI 配置不合法，或启用 AI 所需 Key 缺失 |
 | 422 | `VALIDATION_ERROR` | 日期、range、limit 等参数不合法 |
 | 422 | `INVALID_DATA_TYPES` | 同步请求包含不支持的数据类型 |
+| 422 | `INVALID_SYNC_RANGE` | 同步日期缺失一半、顺序颠倒或超过 31 天 |
 | 500 | `QUERY_ERROR` | 读取数据库时发生非预期错误 |
 | 500 | `INTERNAL_ERROR` | 未捕获的服务器错误 |
 | 503 | `DATABASE_UNAVAILABLE` | 数据库不存在、结构过旧或无法打开 |
@@ -563,7 +570,8 @@ X-Mi-Fitness-Confirm: sync
 默认行为：
 
 - CLI 不传 `--start-date`/`--end-date` 时按上次水位增量同步；`--full` 忽略水位。
-- 网页同步默认增量；勾选“完整同步”等同于 `full=true`。
+- 网页同步默认增量；勾选“完整同步”等同于 `full=true`，仍只覆盖默认回看窗口。
+- 网页选择“指定时间段”后会提交 `startDate`/`endDate`，只同步该范围（最多 31 天），并自动忽略水位。
 - MCP `sync_data` 的 `force_full_sync` 也会记录到 `sync_runs`，`source=mcp`。
 - 同步失败不会清除 `sync_state` 水位；下次仍从最后一次成功位置继续。
 - 不要在 CLI、MCP 和网页之间同时触发同步；SQLite 会串行化写入，但并发任务可能互相等待。

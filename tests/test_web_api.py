@@ -483,8 +483,15 @@ class _FakeCoordinator:
     def __init__(self):
         self.started = []
 
-    async def start(self, data_types=None, *, full=False):
-        self.started.append((data_types, full))
+    async def start(
+        self,
+        data_types=None,
+        *,
+        full=False,
+        start_date=None,
+        end_date=None,
+    ):
+        self.started.append((data_types, full, start_date, end_date))
         return "synthetic-sync-id"
 
     def status(self):
@@ -517,6 +524,56 @@ def test_sync_start_and_status_with_fake_coordinator(db_path):
     assert response.status_code == 202
     assert response.json()["syncId"] == "synthetic-sync-id"
     assert response.json()["status"] == "accepted"
-    assert fake.started == [(["sleep"], True)]
+    assert fake.started == [(["sleep"], True, None, None)]
     assert status.status_code == 200
     assert status.json()["items"][0]["lastStatus"] == "ok"
+
+
+def test_sync_start_accepts_explicit_date_range(db_path):
+    app = create_app(db_path=db_path)
+    fake = _FakeCoordinator()
+    app.dependency_overrides[get_sync_coordinator] = lambda: fake
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/sync",
+            headers={"X-Mi-Fitness-Confirm": "sync"},
+            json={
+                "dataTypes": ["sleep"],
+                "full": False,
+                "startDate": "2026-09-01",
+                "endDate": "2026-09-30",
+            },
+        )
+    assert response.status_code == 202
+    assert fake.started == [(["sleep"], False, "2026-09-01", "2026-09-30")]
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"startDate": "2026-09-01"},
+        {"endDate": "2026-09-30"},
+        {"startDate": "2026-09-30", "endDate": "2026-09-01"},
+        {"startDate": "2026-09-01", "endDate": "2026-10-02"},
+    ],
+)
+def test_sync_rejects_invalid_date_range(client, payload):
+    response = client.post(
+        "/api/sync",
+        headers={"X-Mi-Fitness-Confirm": "sync"},
+        json=payload,
+    )
+    assert response.status_code == 422
+    _assert_json(response)
+    assert response.json()["error"]["code"] == "INVALID_SYNC_RANGE"
+
+
+def test_sync_rejects_bad_date_format(client):
+    response = client.post(
+        "/api/sync",
+        headers={"X-Mi-Fitness-Confirm": "sync"},
+        json={"startDate": "09/01/2026", "endDate": "2026-09-30"},
+    )
+    assert response.status_code == 422
+    _assert_json(response)
+    assert response.json()["error"]["code"] == "VALIDATION_ERROR"

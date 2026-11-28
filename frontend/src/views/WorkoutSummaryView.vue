@@ -33,6 +33,7 @@ import EmptyState from '../components/EmptyState.vue'
 import PeriodSwitcher from '../components/PeriodSwitcher.vue'
 import StatCard from '../components/StatCard.vue'
 import WorkoutDetailDrawer from '../components/WorkoutDetailDrawer.vue'
+import WorkoutLeaderboard from '../components/WorkoutLeaderboard.vue'
 import WorkoutRow from '../components/WorkoutRow.vue'
 
 type Metric = 'duration' | 'distance' | 'calories'
@@ -387,6 +388,12 @@ onMounted(load)
             <p v-else class="muted">{{ t('common.noData') }}</p>
           </section>
         </div>
+
+        <WorkoutLeaderboard
+          :workouts="summary.workouts"
+          :range-label="rangeLabel"
+          @open="openWorkout"
+        />
 
         <section class="workout-section">
           <div class="section-header">
