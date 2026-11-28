@@ -141,6 +141,43 @@ export interface SettingsApi {
   updateCoach(payload: CoachSettingsPayload): Promise<CoachSettings>
 }
 
+export type DatabaseState =
+  | 'missing'
+  | 'uninitialized'
+  | 'ready'
+  | 'invalid'
+  | 'busy'
+
+export type DatabasePathSource = 'cli' | 'env' | 'config' | 'default'
+
+export interface DatabaseStatus {
+  path: string
+  source: DatabasePathSource
+  state: DatabaseState
+  exists: boolean
+  hasData: boolean
+  canInitialize: boolean
+  canSwitch: boolean
+  sizeBytes: number | null
+  detail: string | null
+}
+
+export interface SystemStatus {
+  version: string
+  database: DatabaseStatus
+  account: AccountSettings
+}
+
+export interface DatabaseSwitchPayload {
+  path: string
+}
+
+export interface SystemApi {
+  getStatus(): Promise<SystemStatus>
+  initializeDatabase(): Promise<DatabaseStatus>
+  switchDatabase(path: string): Promise<DatabaseStatus>
+}
+
 export interface DailyActivity {
   date: string
   steps: number

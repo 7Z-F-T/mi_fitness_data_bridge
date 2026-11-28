@@ -113,7 +113,8 @@ ISCC.exe /DMyAppVersion=<version> packaging\windows\mi-fitness-bridge.iss
 - 使用 **Inno Setup**（`packaging/windows/mi-fitness-bridge.iss`）生成按用户安装的 exe 安装器；WiX MSI 本轮未接入。
 - 默认安装到 `%LOCALAPPDATA%\Programs\MiFitnessBridge`，`PrivilegesRequired=lowest`，不需要管理员权限。
 - 创建开始菜单快捷方式、可选桌面快捷方式、卸载项；快捷方式以 `desktop` 参数启动。
-- 安装器只写程序文件；卸载只删除安装目录。SQLite 缓存（`platformdirs`）和钥匙串凭证不会被删除；需要在设置页或系统中手动清理。
+- 安装器询问数据目录，安装后运行 `mi-fitness-bridge.exe database set --path <dir>\mi_fitness.db --if-missing`：首次安装写入 `config.json`，升级或已有配置时保持原样。数据库表结构仍由应用首次启动时通过页面「初始化数据库」创建。
+- 安装器只写程序文件和首次配置；卸载只删除安装目录。SQLite 缓存（`platformdirs`）和钥匙串凭证不会被删除；需要在设置页或系统中手动清理。
 - Release CI 用 Chocolatey 安装 Inno Setup，编译后检查 setup exe 存在。
 
 ### 4.3 签名与 SmartScreen（已实现，条件式）
@@ -239,6 +240,8 @@ xcrun stapler staple "Mi Fitness Bridge.dmg"
 
 - `desktop` 启动后只监听 `127.0.0.1`；`web` 的非回环 `--host` 仍被拒绝。
 - `desktop` 的默认端口被占用时自动改用空闲端口；`--no-browser` 可只启动服务。
+- 首次启动数据库缺失时显示醒目提示，「初始化数据库」能在前台创建表结构；设置页可切换数据库且不会移动/删除原库。
+- Windows 安装器的数据目录只在 `config.json` 不存在时写入；升级保留已有配置。
 - 设置页可读账户状态；扫码、整段 Cookie、AI 配置均可用。
 - 扫码失败（风控）时提示回退；请求次数符合预算。
 - 钥匙串在 Windows/macOS/Linux 桌面环境可写；无钥匙串时明确报错，不落明文。

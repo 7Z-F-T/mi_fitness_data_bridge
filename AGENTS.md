@@ -34,6 +34,7 @@ mi-fitness-bridge coach status
 
 - API 只用于本机数据看板：只允许监听回环地址（`127.0.0.1`、`localhost`、`::1`），非回环地址直接拒绝启动；默认 `127.0.0.1:8765`。查询接口仅 GET；同步入口为 `POST /api/sync`，必须带 `X-Mi-Fitness-Confirm: sync`；账户/AI 设置为 `POST /api/settings/*`，必须带 `X-Mi-Fitness-Confirm: settings`；可选 coach 写入口为 `POST /api/coach/*`，必须带 `X-Mi-Fitness-Confirm: coach`；PUT/PATCH/DELETE 一律 405，OPTIONS 仅用于本地 CORS 预检。禁止公网部署、托管代理或多用户服务。
 - 查询服务必须以 `Database(..., read_only=True)` / `mode=ro` 打开，不得调用写方法或修改缓存。显式同步动作可以创建可写 `Database` 并调用 `SyncService`；coach 的 `POST` 动作使用短生命周期可写 `Database`，只写 coach 目标/计划/AI 元数据表。同步与 coach 写操作必须使用钥匙串中已有的凭证。设置接口是唯一的凭证入口：只接受 JSON 请求体，在回环地址上验证后写入系统钥匙串，**不得在响应、日志或 `config.json` 中回显/保存 passToken、完整 user_id 或 API key**；错误信息不得包含上游原文或提交值。
+- 数据库 onboarding：`GET /api/system/status` 只读，不得创建/修改数据库；`POST /api/database/initialize` 只能 `CREATE TABLE`/增量 `ALTER`，不得删除数据；`POST /api/database/switch` 只接受绝对路径和 `.db`/`.sqlite`/`.sqlite3` 后缀，持久化到 `config.json`，不得移动/删除原库，`--db`/`MI_FITNESS_DB_PATH` 锁定时拒绝，同步进行中拒绝。两个写接口必须带 `X-Mi-Fitness-Confirm: database`。Windows 安装器通过 `database set --if-missing` 配置数据目录，已有 `config.json` 不得覆盖。
 - 异常类型集中在 `web/exceptions.py`；所有错误返回统一 JSON 信封（`code`/`message`/`requestId`/`details`）并使用标准 HTTP 状态码；不要向客户端泄露 SQL、路径或凭证。
 - 同步历史写入 `sync_runs`（分类、开始/结束、状态、计数、来源、error_code）；不得写入异常原文、解密数据或健康数值。
 - 响应字段使用 Pydantic camelCase alias，与 `frontend/src/api/types.ts` 对齐；新增/修改字段时同步前端类型、`docs/web-api.md` 和测试。

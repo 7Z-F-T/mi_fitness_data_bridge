@@ -4,10 +4,13 @@ import type {
   CoachGeneratePlanPayload,
   CoachGoalPayload,
   CoachSettingsPayload,
+  DatabaseStatus,
   FitnessApi,
   SettingsApi,
   SyncStartResponse,
   SyncStatus,
+  SystemApi,
+  SystemStatus,
 } from './types'
 
 interface ApiErrorBody {
@@ -264,6 +267,54 @@ export function createCoachHttpApi(baseUrl: string): CoachApi {
     },
     archivePlan(planId) {
       return post(`/coach/plans/${encodeURIComponent(planId)}/archive`, {})
+    },
+  }
+}
+
+export function createSystemHttpApi(baseUrl: string): SystemApi {
+  const base = baseUrl.replace(/\/+$/, '')
+
+  async function request<T>(path: string, init?: RequestInit): Promise<T> {
+    const headers = new Headers(init?.headers)
+    headers.set('Accept', 'application/json')
+    if (init?.body && !headers.has('Content-Type')) {
+      headers.set('Content-Type', 'application/json')
+    }
+    const response = await fetch(`${base}${path}`, { ...init, headers })
+    if (!response.ok) {
+      let body: ApiErrorBody | null = null
+      try {
+        body = (await response.json()) as ApiErrorBody
+      } catch {
+        // Non-JSON error responses fall back to the status text below.
+      }
+      throw new ApiRequestError(
+        response.status,
+        body?.error?.message ?? `请求失败（HTTP ${response.status}）`,
+        body?.error?.code,
+        body?.error?.requestId,
+        body?.error?.details,
+      )
+    }
+    return (await response.json()) as T
+  }
+
+  return {
+    getStatus() {
+      return request<SystemStatus>('/system/status')
+    },
+    initializeDatabase() {
+      return request<DatabaseStatus>('/database/initialize', {
+        method: 'POST',
+        headers: { 'X-Mi-Fitness-Confirm': 'database' },
+      })
+    },
+    switchDatabase(path: string) {
+      return request<DatabaseStatus>('/database/switch', {
+        method: 'POST',
+        headers: { 'X-Mi-Fitness-Confirm': 'database' },
+        body: JSON.stringify({ path }),
+      })
     },
   }
 }

@@ -55,6 +55,11 @@ prefers that runtime value over `VITE_API_BASE_URL`, so a packaged build talks t
 the same-origin API automatically. Static builds such as the GitHub Pages demo
 never receive the injection and keep using synthetic data.
 
+On first run the app calls `GET /api/system/status`. A missing or uninitialized
+SQLite cache produces a prominent banner with **Initialize database**; Settings →
+Data storage shows the current path/source and can initialize or switch to another
+`.db` file. Switching never moves or deletes the old cache.
+
 To connect the real local cache during `pnpm dev`, start the bridge's local API:
 
 ```bash

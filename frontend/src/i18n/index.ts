@@ -30,6 +30,25 @@ const messages = {
       today: '今天',
       demoNotice: '当前展示合成演示数据，不会读取或上传真实健康数据。',
     },
+    onboarding: {
+      setupTitle: '数据库尚未初始化',
+      setupDescription:
+        '当前数据库文件不存在或缺少表结构。先初始化数据库，再登录小米账户并同步。',
+      initialize: '初始化数据库',
+      initializing: '正在初始化…',
+      openSettings: '打开设置',
+      invalidTitle: '数据库路径不可用',
+      invalidDescription:
+        '当前路径不是可用的 SQLite 数据库，或包含其他应用的数据表。请到设置页切换数据库。',
+      accountTitle: '数据库已就绪，下一步登录账户',
+      accountDescription:
+        '还没有小米账户凭证。登录后才能从小米云同步健康数据。',
+      emptyTitle: '数据库已就绪，还没有数据',
+      emptyDescription:
+        '点击右上角「同步」从小米云拉取数据；没有数据时图表会保持空白。',
+      syncHint: '使用右上角「同步」开始拉取数据。',
+      statusErrorTitle: '无法读取数据库状态',
+    },
     home: {
       morning: '早上好',
       afternoon: '下午好',
@@ -268,6 +287,44 @@ const messages = {
       demoNotice:
         '当前为演示数据模式，保存按钮不可用。请确认 frontend/.env.local 中的 VITE_API_BASE_URL 指向 http://127.0.0.1:8765/api，启动 mi-fitness-bridge web 后重启 pnpm dev。',
       loadFailed: '读取设置失败',
+      databaseTitle: '数据存储',
+      databaseIntro: '数据库位置与初始化状态；切换文件不会移动已有数据。',
+      databasePath: '当前路径',
+      databaseSource: '路径来源',
+      databaseData: '数据',
+      databaseReady: '已初始化',
+      databaseMissing: '未创建',
+      databaseUninitialized: '需要初始化',
+      databaseInvalidState: '不可用',
+      databaseBusy: '忙碌/同步中',
+      databaseHasData: '已有数据',
+      databaseNoData: '暂无数据',
+      databaseSourceCli: '命令行 --db',
+      databaseSourceEnv: '环境变量',
+      databaseSourceConfig: '配置文件',
+      databaseSourceDefault: '默认位置',
+      databaseLocked:
+        '当前路径由 --db 或 MI_FITNESS_DB_PATH 指定，页面无法切换；请重启应用并去掉该参数。',
+      databaseInitialize: '初始化当前数据库',
+      databaseInitializing: '正在初始化…',
+      databaseInitialized: '数据库已初始化。下一步登录账户并同步。',
+      databaseSwitchLabel: '切换到其他数据库文件',
+      databaseSwitch: '切换并初始化',
+      databaseSwitchHint:
+        '只改变应用读取哪个文件，不会移动或删除原数据库；新文件不存在时会创建表结构。',
+      databaseSwitchConfirm:
+        '确认切换到 {path}？原数据库不会被删除，但看板会改为读取新文件。',
+      databasePathRequired: '请填写数据库文件路径。',
+      databasePathInvalid:
+        '路径无效：请使用绝对路径，并以 .db、.sqlite 或 .sqlite3 结尾。',
+      databaseInvalid:
+        '该路径不是有效的 SQLite 数据库，或包含其他应用的数据表；请选择本应用的数据库文件。',
+      databaseInitializationFailed:
+        '初始化数据库失败，请检查路径权限后重试。',
+      databaseSwitchFailed: '切换数据库失败',
+      databaseSyncBusy: '同步正在进行，请完成后再切换数据库。',
+      databaseLoading: '正在读取数据库状态…',
+      databaseUnavailable: '无法读取数据库状态',
       accountTitle: '小米账户',
       accountIntro:
         'passToken 会过期。同步提示凭证失效时，在这里重新登录即可，无需回到终端。',
@@ -394,6 +451,25 @@ const messages = {
       noData: 'No data',
       today: 'Today',
       demoNotice: 'Showing synthetic demo data. No real health data is read or uploaded.',
+    },
+    onboarding: {
+      setupTitle: 'Database not initialized',
+      setupDescription:
+        'The database file is missing or has no schema. Initialize it, then sign in and sync.',
+      initialize: 'Initialize database',
+      initializing: 'Initializing…',
+      openSettings: 'Open settings',
+      invalidTitle: 'Database path is unusable',
+      invalidDescription:
+        'This path is not a valid SQLite cache, or contains another application’s tables. Switch databases in Settings.',
+      accountTitle: 'Database ready — sign in to continue',
+      accountDescription:
+        'No Xiaomi credentials are configured. Sign in before health data can be synced.',
+      emptyTitle: 'Database ready — no data yet',
+      emptyDescription:
+        'Use Sync in the header to pull data from Xiaomi. Empty charts stay blank until data arrives.',
+      syncHint: 'Use Sync in the header to pull data.',
+      statusErrorTitle: 'Could not read database status',
     },
     home: {
       morning: 'Good morning',
@@ -635,6 +711,46 @@ const messages = {
       demoNotice:
         'Demo data mode cannot save account or AI settings. Point VITE_API_BASE_URL in frontend/.env.local at http://127.0.0.1:8765/api, start mi-fitness-bridge web, then restart pnpm dev.',
       loadFailed: 'Could not load settings',
+      databaseTitle: 'Data storage',
+      databaseIntro:
+        'Database location and initialization state. Switching files does not move existing data.',
+      databasePath: 'Current path',
+      databaseSource: 'Path source',
+      databaseData: 'Data',
+      databaseReady: 'Initialized',
+      databaseMissing: 'Not created',
+      databaseUninitialized: 'Needs initialization',
+      databaseInvalidState: 'Unusable',
+      databaseBusy: 'Busy / syncing',
+      databaseHasData: 'Has data',
+      databaseNoData: 'No data',
+      databaseSourceCli: 'Command line --db',
+      databaseSourceEnv: 'Environment variable',
+      databaseSourceConfig: 'Config file',
+      databaseSourceDefault: 'Default location',
+      databaseLocked:
+        'This path comes from --db or MI_FITNESS_DB_PATH, so it cannot be switched here. Restart without that option.',
+      databaseInitialize: 'Initialize current database',
+      databaseInitializing: 'Initializing…',
+      databaseInitialized:
+        'Database initialized. Next, sign in and sync your data.',
+      databaseSwitchLabel: 'Switch to another database file',
+      databaseSwitch: 'Switch and initialize',
+      databaseSwitchHint:
+        'Only changes which file the app reads; the old database is not moved or deleted. A missing file gets the schema created.',
+      databaseSwitchConfirm:
+        'Switch to {path}? The old database is not deleted, but the dashboard will read the new file.',
+      databasePathRequired: 'Enter a database file path.',
+      databasePathInvalid:
+        'Invalid path: use an absolute path ending in .db, .sqlite, or .sqlite3.',
+      databaseInvalid:
+        'This is not a valid SQLite cache, or it contains another application’s tables. Choose this app’s database file.',
+      databaseInitializationFailed:
+        'Could not initialize the database. Check the path permissions and try again.',
+      databaseSwitchFailed: 'Could not switch databases',
+      databaseSyncBusy: 'A sync is running; finish it before switching databases.',
+      databaseLoading: 'Reading database status…',
+      databaseUnavailable: 'Could not read database status',
       accountTitle: 'Xiaomi account',
       accountIntro:
         'passTokens expire. When sync reports invalid credentials, sign in again here instead of returning to the terminal.',

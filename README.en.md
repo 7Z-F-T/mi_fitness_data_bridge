@@ -203,6 +203,7 @@ mi-fitness-bridge desktop --db <path>     # explicit SQLite cache
 - When `frontend/dist` is present, `/` serves the dashboard and SPA routes such as `/settings` fall back to `index.html`; `/api`, `/docs`, and `/openapi.json` are never swallowed by the fallback.
 - A backend-served build receives the runtime configuration `{"apiBase":"/api"}`. Static synthetic demo builds do not, and keep their demo badge.
 - If no build is found, the server still starts with the API only.
+- **First launch:** if the database is missing or uninitialized, a prominent banner offers **Initialize database**. Settings → Data storage can also initialize the current file, show where its path came from, or switch to another `.db` file without moving or deleting the old one. The Windows installer also asks for a data folder; an existing configuration is preserved.
 - Release packages include a Windows portable zip, an Inno Setup per-user installer (default `%LOCALAPPDATA%\Programs\MiFitnessBridge`), a macOS DMG with an Applications shortcut, a Linux AppImage, and a `.deb`. Uninstalling removes program files only; the SQLite cache and keyring credentials are left untouched.
 - Packaging, signing/notarization, and artifact names: [packaging](docs/packaging.md).
 
@@ -259,6 +260,7 @@ Local goals, profiles, and deterministic template plans work without an LLM. Rem
 | Configure account | `mi-fitness-bridge setup` or the web Settings page | [Compatibility](docs/compatibility.md) |
 | Configure AI (optional) | `mi-fitness-bridge coach setup` or the web Settings page | [Coach](docs/coach.md) |
 | Diagnose config/database/connectivity | `mi-fitness-bridge doctor` | [Compatibility](docs/compatibility.md) |
+| Inspect/set database path | `mi-fitness-bridge database status` / `database set --path ...` | [Web API](docs/web-api.md) |
 | Incremental sync (no dates) | `mi-fitness-bridge sync` | [Sync section](#4-first-sync-and-export) |
 | Sync a type/date range | `mi-fitness-bridge sync --type ... --start-date ... --end-date ...` | [Sync section](#4-first-sync-and-export) |
 | Full re-sync ignoring the watermark | `mi-fitness-bridge sync --full` | [Sync section](#4-first-sync-and-export) |

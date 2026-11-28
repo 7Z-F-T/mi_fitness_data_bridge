@@ -70,6 +70,42 @@ class DatabaseLockedError(ApiError):
     message = "数据库正被同步进程占用，请稍后重试。"
 
 
+class DatabaseConfirmationError(ApiError):
+    status_code = 403
+    code = "DATABASE_CONFIRMATION_REQUIRED"
+    message = "缺少数据库操作确认头，请从本地设置页发起操作。"
+
+
+class DatabasePathLockedError(ApiError):
+    status_code = 409
+    code = "DATABASE_PATH_LOCKED"
+    message = (
+        "当前数据库路径由命令行 --db 或 MI_FITNESS_DB_PATH 指定，"
+        "无法在页面切换。请重启应用并去掉该参数后再切换。"
+    )
+
+
+class DatabasePathInvalidError(ApiError):
+    status_code = 422
+    code = "DATABASE_PATH_INVALID"
+    message = "数据库路径无效，请使用绝对路径并以 .db、.sqlite 或 .sqlite3 结尾。"
+
+
+class DatabaseFileInvalidError(ApiError):
+    status_code = 409
+    code = "DATABASE_INVALID"
+    message = (
+        "该文件不是有效的 SQLite 数据库，或包含其他应用的数据表；"
+        "请选择本应用的数据库文件。"
+    )
+
+
+class DatabaseInitializationError(ApiError):
+    status_code = 409
+    code = "DATABASE_INIT_FAILED"
+    message = "无法初始化数据库，请确认路径可写且不是其他程序占用的文件。"
+
+
 class QueryError(ApiError):
     status_code = 500
     code = "QUERY_ERROR"

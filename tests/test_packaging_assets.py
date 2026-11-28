@@ -21,6 +21,15 @@ def test_inno_installer_is_per_user_and_preserves_user_data():
     assert "dist\\mi-fitness-bridge" in script
 
 
+def test_inno_installer_configures_database_path_without_overwriting():
+    script = _read("packaging/windows/mi-fitness-bridge.iss")
+
+    assert "CreateInputDirPage" in script
+    assert "GetDatabasePath" in script
+    assert "database set --path" in script
+    assert "--if-missing" in script
+
+
 def test_dmg_contains_applications_shortcut():
     script = _read("packaging/macos/build-dmg.sh")
 

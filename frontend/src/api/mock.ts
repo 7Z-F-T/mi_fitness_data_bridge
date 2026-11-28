@@ -21,6 +21,8 @@ import {
   type SummaryRange,
   type SyncStartResponse,
   type SyncStatus,
+  type SystemApi,
+  type SystemStatus,
   type Workout,
   type WorkoutDetail,
   type WorkoutSample,
@@ -877,6 +879,45 @@ export const mockSettingsApi: SettingsApi = {
   updateCoach() {
     return Promise.reject(
       new Error('演示数据模式不支持保存 AI 配置；请启动本地 API 后重试。'),
+    )
+  },
+}
+
+const mockSystemStatus: SystemStatus = {
+  version: 'demo',
+  database: {
+    path: 'C:\Users\demo\AppData\Local\mi-fitness-mcp\mi-fitness-mcp\mi_fitness.db',
+    source: 'default',
+    state: 'ready',
+    exists: true,
+    hasData: true,
+    canInitialize: false,
+    canSwitch: true,
+    sizeBytes: null,
+    detail: null,
+  },
+  account: {
+    configured: true,
+    userIdMasked: 'demo***user',
+    region: 'cn',
+    mode: 'mi_fitness_cloud',
+    keyringWarning: null,
+    message: null,
+  },
+}
+
+export const mockSystemApi: SystemApi = {
+  getStatus() {
+    return delay(mockSystemStatus)
+  },
+  initializeDatabase() {
+    return Promise.reject(
+      new Error('演示数据模式不支持初始化数据库；请启动本地 API 后重试。'),
+    )
+  },
+  switchDatabase() {
+    return Promise.reject(
+      new Error('演示数据模式不支持切换数据库；请启动本地 API 后重试。'),
     )
   },
 }

@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+- Add first-run database onboarding and path management:
+  - New `GET /api/system/status` reports the database path, source (`cli`/`env`/`config`/`default`), state (`missing`/`uninitialized`/`ready`/`invalid`), whether data exists, and whether initialization/switching is allowed; it never creates or modifies the database.
+  - New `POST /api/database/initialize` creates or migrates the schema at the current path without deleting data. New `POST /api/database/switch` validates an absolute `.db`/`.sqlite`/`.sqlite3` path, creates/migrates that file, and persists the choice in `config.json` without moving or deleting the old cache. Both require `X-Mi-Fitness-Confirm: database`; switching is refused while a sync is active or when the path came from `--db`/`MI_FITNESS_DB_PATH`.
+  - The dashboard shows a prominent first-run banner with **Initialize database** and Settings links; the Settings page gains a Data storage card showing the path/source/state and allowing initialization or switching. Mock/demo mode is unaffected.
+  - New `mi-fitness-bridge database status` and `database set --path ... [--if-missing] [--initialize]` commands. The Windows installer asks for a data folder and runs `database set --if-missing`, so a fresh install is configured while existing `config.json` is preserved.
+  - Add synthetic tests for missing/invalid databases, initialization idempotence, locked/active-sync switching, path validation, config persistence, and the CLI; update Web API, packaging, security, and README docs.
+
 - Add the Phase 2 release packaging:
   - Windows: Inno Setup per-user installer (`...-windows-x64-setup.exe`) installed under `%LOCALAPPDATA%\Programs\MiFitnessBridge`, with Start Menu and optional desktop shortcuts. The uninstaller removes program files only; the SQLite cache and OS keyring credentials are left untouched. The portable onedir zip remains available.
   - Linux: build a `.deb` with `dpkg-deb` (program under `/opt/mi-fitness-bridge`, `/usr/bin` symlink, `.desktop` and hicolor icon, `Depends: libsecret-1-0`) in addition to the AppImage. Both are produced by reusable scripts under `packaging/linux/`.

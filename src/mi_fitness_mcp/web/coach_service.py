@@ -95,6 +95,11 @@ class CoachWebService:
         self._read_service = None
         self._write_service = None
 
+    def rebind(self, db_path: Path | str) -> None:
+        """Point coach reads/writes at another cache after a database switch."""
+        self.db_path = Path(db_path)
+        self.reload()
+
     def read(self) -> CoachService:
         if self._read_service is None:
             self._read_service = self._build(writable=False)

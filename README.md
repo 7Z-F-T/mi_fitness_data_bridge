@@ -202,6 +202,7 @@ mi-fitness-bridge desktop --db <path>     # 指定 SQLite 缓存
 - 后端发现 `frontend/dist` 时，`/` 返回前端页面，并对 `/settings` 等 SPA 路由回退到 `index.html`；`/api`、`/docs`、`/openapi.json` 不会被回退吞掉。
 - 前端由后端托管时会收到运行时配置 `{"apiBase":"/api"}`；静态托管的合成演示构建不注入该配置，继续显示“演示数据”。
 - 找不到构建产物时仍可启动，但只提供 API。
+- **首次启动**：如果数据库不存在或尚未初始化，页面顶部会显示醒目提示，可直接「初始化数据库」；也可以到「设置 → 数据存储」初始化当前库、查看路径来源，或切换到另一个 `.db` 文件（不会移动/删除原库）。Windows 安装器还会在安装时询问数据目录，已有配置不会被覆盖。
 - 发行包提供 Windows 便携 zip、Inno Setup 按用户安装器（默认 `%LOCALAPPDATA%\Programs\MiFitnessBridge`）、macOS DMG（含 Applications 快捷方式）、Linux AppImage 与 `.deb`。卸载只删除程序文件，不删除 SQLite 缓存或钥匙串凭证。
 - 打包、签名/公证和产物命名见[打包与发版方案](docs/packaging.md)。
 
@@ -257,6 +258,7 @@ mi-fitness-bridge coach setup
 | 配置账号 | `mi-fitness-bridge setup` 或 Web「设置」页 | [兼容性与安全上手](docs/compatibility.md) |
 | 配置 AI（可选） | `mi-fitness-bridge coach setup` 或 Web「设置」页 | [coach](docs/coach.md) |
 | 诊断配置/数据库/连通性 | `mi-fitness-bridge doctor` | [兼容性与安全上手](docs/compatibility.md) |
+| 查看/设置数据库路径 | `mi-fitness-bridge database status` / `database set --path ...` | [本地 Web API](docs/web-api.md) |
 | 增量同步（无需日期） | `mi-fitness-bridge sync` | [README 同步章节](#4-首次同步与导出) |
 | 指定日期/类型同步 | `mi-fitness-bridge sync --type ... --start-date ... --end-date ...` | [README 同步章节](#4-首次同步与导出) |
 | 忽略水位完整重拉 | `mi-fitness-bridge sync --full` | [README 同步章节](#4-首次同步与导出) |

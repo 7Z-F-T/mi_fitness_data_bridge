@@ -406,6 +406,35 @@ def main(argv: list[str] | None = None) -> None:
     )
     export_parser.add_argument("--db", help=db_help)
 
+    database_parser = subparsers.add_parser(
+        "database",
+        help="查看或配置本地 SQLite 数据库路径",
+    )
+    database_subparsers = database_parser.add_subparsers(
+        dest="database_command", required=True
+    )
+    database_set_parser = database_subparsers.add_parser(
+        "set", help="设置数据库文件路径（安装器也会调用）"
+    )
+    database_set_parser.add_argument(
+        "--path",
+        required=True,
+        help="SQLite 数据库文件的绝对路径（.db/.sqlite/.sqlite3）",
+    )
+    database_set_parser.add_argument(
+        "--if-missing",
+        action="store_true",
+        help="仅在 config.json 尚不存在时写入，避免覆盖已有配置",
+    )
+    database_set_parser.add_argument(
+        "--initialize",
+        action="store_true",
+        help="写入配置后立即创建数据库表结构",
+    )
+    database_subparsers.add_parser(
+        "status", help="显示配置文件与当前数据库路径"
+    )
+
     register_coach_parser(subparsers, db_help)
 
     args = parser.parse_args(argv)
@@ -435,6 +464,10 @@ def main(argv: list[str] | None = None) -> None:
         cmd_sync(args)
     elif args.command == "export":
         cmd_export(args)
+    elif args.command == "database":
+        from mi_fitness_mcp.cli_database import run_database
+
+        sys.exit(run_database(args))
     elif args.command == "coach":
         from mi_fitness_mcp.coach.cli import run_coach
 

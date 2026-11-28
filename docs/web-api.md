@@ -1,6 +1,6 @@
 # Local Web API
 
-仅本机的 HTTP API，为 `frontend/` 数据看板提供真实 SQLite 缓存数据。查询接口只读；显式的 `POST /api/sync` 会使用本机钥匙串中已配置的凭证同步数据并写入本地缓存。「设置」页的 `POST /api/settings/*` 可以重新登录小米账户并配置可选 AI：凭证/API Key 只写入系统钥匙串，不会回显。可选的 `POST /api/coach/*` 只写本地 coach 目标/计划/AI 元数据表，需要单独的确认头。
+仅本机的 HTTP API，为 `frontend/` 数据看板提供真实 SQLite 缓存数据。查询接口只读；`GET /api/system/status` 只读报告数据库/账户的初始化状态，显式的 `POST /api/database/initialize` 创建或补齐表结构、`POST /api/database/switch` 切换数据库文件（均不删除数据）。显式的 `POST /api/sync` 会使用本机钥匙串中已配置的凭证同步数据并写入本地缓存。「设置」页的 `POST /api/settings/*` 可以重新登录小米账户并配置可选 AI：凭证/API Key 只写入系统钥匙串，不会回显。可选的 `POST /api/coach/*` 只写本地 coach 目标/计划/AI 元数据表，需要单独的确认头。
 
 > **Local-only and sensitive.** 返回内容包含健康数据。API 只允许监听回环地址（`127.0.0.1`、`localhost`、`::1`），非回环地址会拒绝启动；不要部署到公网，不要加托管代理或公网鉴权层。除设置页的显式登录外，同步和 coach 接口仍只使用钥匙串中已有凭证，不接收任何凭证字段。
 
@@ -56,7 +56,7 @@ Web 依赖未安装。请运行：pip install -e '.[web]'
 
 | 项目 | 约定 |
 | --- | --- |
-| 方法 | 查询用 **GET**；本地同步用 **POST /api/sync**；账户/AI 设置用 **POST /api/settings/***；可选 coach 写操作用 **POST /api/coach/***；PUT/PATCH/DELETE 返回 `405` |
+| 方法 | 查询用 **GET**；本地同步用 **POST /api/sync**；数据库初始化/切换用 **POST /api/database/***；账户/AI 设置用 **POST /api/settings/***；可选 coach 写操作用 **POST /api/coach/***；PUT/PATCH/DELETE 返回 `405` |
 | 请求体 | GET 无请求体；`POST` 使用 JSON；凭证/API Key 只允许出现在设置接口的 JSON 请求体中 |
 | 响应 | `application/json` |
 | 错误 | 统一 `{"error": {...}}` 信封 |
@@ -66,7 +66,7 @@ Web 依赖未安装。请运行：pip install -e '.[web]'
 | CORS | 默认允许 `127.0.0.1:5173`、`localhost:5173`、`127.0.0.1:4173`、`localhost:4173`；可用 `MI_FITNESS_WEB_CORS_ORIGINS` 覆盖 |
 
 > 浏览器 CORS 预检会使用 `OPTIONS`。
-> `POST /api/sync` 必须带 `X-Mi-Fitness-Confirm: sync`，设置写操作必须带 `X-Mi-Fitness-Confirm: settings`，coach 写操作必须带 `X-Mi-Fitness-Confirm: coach`；这会让浏览器先发 CORS 预检，防止任意网页通过简单表单触发本地写入或提交凭证。
+> `POST /api/sync` 必须带 `X-Mi-Fitness-Confirm: sync`，数据库初始化/切换必须带 `X-Mi-Fitness-Confirm: database`，设置写操作必须带 `X-Mi-Fitness-Confirm: settings`，coach 写操作必须带 `X-Mi-Fitness-Confirm: coach`；这会让浏览器先发 CORS 预检，防止任意网页通过简单表单触发本地写入或提交凭证。
 
 ## 账号选择
 
@@ -90,6 +90,64 @@ MI_FITNESS_WEB_USER_ID=<数据库中的 user_id> mi-fitness-bridge web
 ```json
 {"status":"ok","database":"ok"}
 ```
+
+### `GET /api/system/status`
+
+首次启动引导和设置页使用。它不会创建或修改数据库。
+
+```json
+{
+  "version": "0.4.0",
+  "database": {
+    "path": "C:\\Users\\you\\AppData\\Local\\mi-fitness-mcp\\mi_fitness.db",
+    "source": "default",
+    "state": "missing",
+    "exists": false,
+    "hasData": false,
+    "canInitialize": true,
+    "canSwitch": true,
+    "sizeBytes": null,
+    "detail": null
+  },
+  "account": {
+    "configured": false,
+    "userIdMasked": null,
+    "region": "cn",
+    "mode": "not_configured",
+    "keyringWarning": null
+  }
+}
+```
+
+| 字段 | 说明 |
+| --- | --- |
+| `state` | `missing` 文件不存在；`uninitialized` 文件存在但缺少本应用表结构；`ready` 可用；`invalid` 不是 SQLite 或包含其他应用的数据表；`busy` 数据库正被同步/其他进程锁定，稍后重试 |
+| `source` | `cli`（`--db`）、`env`（`MI_FITNESS_DB_PATH`）、`config`（`config.json`）或 `default` |
+| `canInitialize` | 当前路径是否可创建/补齐表结构 |
+| `canSwitch` | 当前进程是否允许切换路径；由 `--db` / `MI_FITNESS_DB_PATH` 指定时为 `false` |
+| `detail` | 状态原因码（如 `not_sqlite`、`foreign_schema`、`is_directory`、`locked`） |
+
+### `POST /api/database/initialize`
+
+在当前路径创建 SQLite 表结构，或补齐旧缓存缺少的表；不会删除已有数据，也不会配置账户。必须带 `X-Mi-Fitness-Confirm: database`。同步进行中返回 `409 SYNC_IN_PROGRESS`；文件不是可初始化的 SQLite 数据库返回 `409 DATABASE_INVALID`。
+
+成功返回与 `GET /api/system/status` 中 `database` 相同的结构，状态变为 `ready`（或仍为 `ready`）。
+
+### `POST /api/database/switch`
+
+请求体：
+
+```json
+{"path": "D:\\HealthData\\mi_fitness.db"}
+```
+
+切换到另一个数据库文件并写入 `config.json`；新文件不存在时会创建表结构，**不会移动或删除原数据库**。路径必须是绝对路径，并以 `.db`、`.sqlite` 或 `.sqlite3` 结尾。必须带 `X-Mi-Fitness-Confirm: database`。
+
+- 当前路径由 `--db` 或 `MI_FITNESS_DB_PATH` 指定时返回 `409 DATABASE_PATH_LOCKED`，需重启应用并去掉该参数。
+- 路径格式错误返回 `422 DATABASE_PATH_INVALID`；不是 SQLite 或包含其他应用的数据表返回 `409 DATABASE_INVALID`。
+- 同步进行中返回 `409 SYNC_IN_PROGRESS`。
+
+成功后前端应刷新页面，让所有视图改用新数据库。安装器在首次安装时也会运行 `mi-fitness-bridge database set --if-missing` 把用户选择的数据目录写入配置；已有配置不会被覆盖。
 
 ### `GET /api/home`
 

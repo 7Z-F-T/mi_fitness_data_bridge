@@ -3,6 +3,7 @@ import { watch, watchEffect } from 'vue'
 import { RouterView, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import AppHeader from './components/AppHeader.vue'
+import DatabaseSetupBanner from './components/DatabaseSetupBanner.vue'
 import { isMockApi } from './api'
 import { useAppStore } from './stores/app'
 
@@ -27,6 +28,7 @@ watchEffect(() => {
 <template>
   <div class="app-shell">
     <AppHeader />
+    <DatabaseSetupBanner />
 
     <main class="page">
       <RouterView v-slot="{ Component }">

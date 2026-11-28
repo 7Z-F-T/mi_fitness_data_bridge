@@ -20,6 +20,10 @@ Do not put this API behind a reverse proxy, tunnel, or hosted authentication lay
 
 The optional QR sign-in flow is explicitly triggered, experimental, and rate-limited: one session at a time, at most 5 sessions per 10 minutes with a 5-second minimum interval, a 120-second lifetime, and at most 8 Xiaomi long-polls per session. The backend never logs or returns QR/login URLs, cookies, tokens, or user IDs; the QR image data URL is the only value returned because scanning requires it. All Xiaomi URLs must be HTTPS and on `xiaomi.com`/`mi.com`. If Xiaomi rejects the flow (for example with a risk-control error), the UI falls back to pasting the cookie manually. Do not add background polling or automatic retries.
 
+## Database onboarding
+
+`GET /api/system/status` is read-only and may return the local database path so the user can identify or switch it; this is local information, not a credential, but the API must still never be exposed through a proxy or tunnel. `POST /api/database/initialize` only creates or migrates schema and must never delete records. `POST /api/database/switch` requires `X-Mi-Fitness-Confirm: database`, accepts only absolute `.db`/`.sqlite`/`.sqlite3` paths, persists the path in `config.json`, never moves or deletes the old cache, and is refused while a sync is active or when `--db`/`MI_FITNESS_DB_PATH` controls the path. The Windows installer writes the selected data folder only when no configuration exists.
+
 ## Desktop packaging
 
 `mi-fitness-bridge desktop` serves the built dashboard and the API from the same loopback origin (`127.0.0.1` only) and opens the local browser. Release artifacts must not contain `.env.local`, SQLite databases, exports, logs, real credentials, or health records. Generated icons contain no user data. Unsigned/unnotarized builds must be labeled as such in the release notes. Do not add public hosting, non-loopback binds, telemetry, or automatic uploads to the packaging path.

@@ -27,9 +27,10 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from mi_fitness_mcp import __version__
-from mi_fitness_mcp.config import load_config, resolve_database_path
+from mi_fitness_mcp.config import get_config_path, load_config, resolve_database_path
 from mi_fitness_mcp.web.coach_routes import router as coach_router
 from mi_fitness_mcp.web.coach_service import CoachWebService
+from mi_fitness_mcp.web.database_service import DatabaseService
 from mi_fitness_mcp.web.exceptions import ApiError, DatabaseLockedError
 from mi_fitness_mcp.web.qr_login_service import QrLoginService
 from mi_fitness_mcp.web.routes import router
@@ -38,6 +39,7 @@ from mi_fitness_mcp.web.settings_routes import router as settings_router
 from mi_fitness_mcp.web.settings_service import SettingsService
 from mi_fitness_mcp.web.static_site import install_frontend, resolve_frontend_dist
 from mi_fitness_mcp.web.sync import SyncCoordinator
+from mi_fitness_mcp.web.system_routes import router as system_router
 
 logger = logging.getLogger(__name__)
 
@@ -99,18 +101,25 @@ def create_app(
     The ``/api``, ``/docs`` and ``/openapi.json`` routes keep their normal JSON
     behavior.
     """
-    resolved_path = (
-        Path(db_path)
-        if db_path is not None
-        else (resolve_database_path(None) or load_config().database_path)
-    )
+    explicit_path = Path(db_path) if db_path is not None else None
+    env_path = resolve_database_path(None)
+    config = None
+    if explicit_path is not None:
+        resolved_path, source = explicit_path, "cli"
+    elif env_path is not None:
+        resolved_path, source = env_path, "env"
+    else:
+        config_exists = get_config_path().exists()
+        config = load_config()
+        resolved_path = config.database_path
+        source = "config" if config_exists else "default"
     dist = resolve_frontend_dist(frontend_dist)
 
     fitness_service = FitnessService(resolved_path)
     sync_coordinator = SyncCoordinator(
         resolved_path, on_complete=fitness_service.invalidate
     )
-    coach_service = CoachWebService(resolved_path)
+    coach_service = CoachWebService(resolved_path, config=config)
 
     def _on_account_changed() -> None:
         fitness_service.invalidate()
@@ -121,6 +130,18 @@ def create_app(
         on_coach_changed=coach_service.reload,
     )
     qr_login_service = QrLoginService(on_account_changed=_on_account_changed)
+
+    def _on_database_changed(path: Path) -> None:
+        fitness_service.rebind(path)
+        sync_coordinator.rebind(path)
+        coach_service.rebind(path)
+
+    database_service = DatabaseService(
+        resolved_path,
+        source=source,
+        can_switch=explicit_path is None and env_path is None,
+        on_change=_on_database_changed,
+    )
 
     async def lifespan(_: FastAPI):
         yield
@@ -140,7 +161,10 @@ def create_app(
             "an explicit confirmation header; AI calls require separate consent. "
             "An experimental, rate-limited QR login flow is also available under "
             "settings; it is explicitly triggered and never polls in the background "
-            "after the session ends. Bind it to 127.0.0.1 only."
+            "after the session ends. The database status endpoint reports whether "
+            "the cache is missing/uninitialized; confirmed database endpoints can "
+            "create the schema or switch to another local file. Bind it to "
+            "127.0.0.1 only."
         ),
         docs_url="/docs",
         redoc_url=None,
@@ -153,13 +177,15 @@ def create_app(
             {"name": "settings", "description": "本机账户登录与可选 AI 配置"},
             {"name": "goals", "description": "旧版运动目标占位接口"},
             {"name": "coach", "description": "可选本地教练：目标、训练档案与计划"},
-            {"name": "system", "description": "健康检查"},
+            {"name": "database", "description": "数据库初始化与切换"},
+            {"name": "system", "description": "健康检查与本地初始化状态"},
         ],
     )
     app.state.service = fitness_service
     app.state.sync = sync_coordinator
     app.state.coach = coach_service
     app.state.settings = settings_service
+    app.state.database = database_service
     app.state.qr_login = qr_login_service
     app.state.frontend_dist = dist
 
@@ -192,6 +218,7 @@ def create_app(
     app.include_router(router, prefix="/api")
     app.include_router(settings_router, prefix="/api")
     app.include_router(coach_router, prefix="/api")
+    app.include_router(system_router, prefix="/api")
 
     def _service_info() -> dict[str, str]:
         return {

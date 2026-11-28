@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
+  Database,
   ExternalLink,
+  FolderOpen,
   KeyRound,
   LogIn,
   QrCode,
@@ -12,6 +14,7 @@ import {
 } from '@lucide/vue'
 import { isMockApi, settingsApi } from '../api'
 import { ApiRequestError } from '../api/http'
+import { useDatabaseStore } from '../stores/database'
 import type {
   AccountSettings,
   CoachSettings,
@@ -19,6 +22,7 @@ import type {
 } from '../api/types'
 
 const { t } = useI18n()
+const databaseStore = useDatabaseStore()
 
 const xiaomiLoginUrl =
   'https://account.xiaomi.com/fe/service/login/qrcode?_locale=zh_CN'
@@ -82,6 +86,65 @@ const coachForm = reactive<{
   consent: false,
   clearApiKey: false,
 })
+
+const databasePathInput = ref('')
+const databaseMessage = ref('')
+const databaseError = ref('')
+
+const databaseStateLabel = computed(() => {
+  switch (databaseStore.database?.state) {
+    case 'ready':
+      return t('settings.databaseReady')
+    case 'missing':
+      return t('settings.databaseMissing')
+    case 'uninitialized':
+      return t('settings.databaseUninitialized')
+    case 'invalid':
+      return t('settings.databaseInvalidState')
+    case 'busy':
+      return t('settings.databaseBusy')
+    default:
+      return '—'
+  }
+})
+
+const databaseSourceLabel = computed(() => {
+  switch (databaseStore.database?.source) {
+    case 'cli':
+      return t('settings.databaseSourceCli')
+    case 'env':
+      return t('settings.databaseSourceEnv')
+    case 'config':
+      return t('settings.databaseSourceConfig')
+    case 'default':
+      return t('settings.databaseSourceDefault')
+    default:
+      return '—'
+  }
+})
+
+const databaseInitializeDisabled = computed(
+  () =>
+    isMockApi ||
+    databaseStore.busy ||
+    !databaseStore.database?.canInitialize,
+)
+
+const databaseSubmitDisabled = computed(
+  () =>
+    isMockApi ||
+    databaseStore.busy ||
+    !databaseStore.database?.canSwitch ||
+    !databasePathInput.value.trim(),
+)
+
+watch(
+  () => databaseStore.database?.path,
+  (path) => {
+    if (path) databasePathInput.value = path
+  },
+  { immediate: true },
+)
 
 const formEndpointKind = computed<'local' | 'remote'>(() => {
   if (coachForm.provider === 'anthropic') return 'remote'
@@ -272,7 +335,65 @@ async function refresh() {
   }
 }
 
-onMounted(refresh)
+onMounted(() => {
+  void refresh()
+  void databaseStore.refresh()
+})
+
+function databaseErrorText(fallback: string): string {
+  switch (databaseStore.errorCode) {
+    case 'DATABASE_PATH_INVALID':
+      return t('settings.databasePathInvalid')
+    case 'DATABASE_INVALID':
+      return t('settings.databaseInvalid')
+    case 'DATABASE_INIT_FAILED':
+      return t('settings.databaseInitializationFailed')
+    case 'DATABASE_PATH_LOCKED':
+      return t('settings.databaseLocked')
+    case 'SYNC_IN_PROGRESS':
+      return t('settings.databaseSyncBusy')
+    default:
+      return databaseStore.error || fallback
+  }
+}
+
+async function initializeDatabase() {
+  if (databaseInitializeDisabled.value) return
+  databaseMessage.value = ''
+  databaseError.value = ''
+  const ok = await databaseStore.initialize()
+  if (ok) {
+    databaseMessage.value = t('settings.databaseInitialized')
+    databasePathInput.value = databaseStore.database?.path ?? databasePathInput.value
+  } else {
+    databaseError.value = databaseErrorText(
+      t('settings.databaseInitializationFailed'),
+    )
+  }
+}
+
+async function switchDatabase() {
+  const path = databasePathInput.value.trim()
+  if (!path) {
+    databaseError.value = t('settings.databasePathRequired')
+    return
+  }
+  if (!/\.(db|sqlite|sqlite3)$/i.test(path)) {
+    databaseError.value = t('settings.databasePathInvalid')
+    return
+  }
+  if (databaseSubmitDisabled.value) return
+  if (!window.confirm(t('settings.databaseSwitchConfirm', { path }))) return
+  databaseMessage.value = ''
+  databaseError.value = ''
+  const ok = await databaseStore.switchTo(path)
+  if (ok) {
+    // Every view should refetch from the newly selected cache.
+    window.location.reload()
+  } else {
+    databaseError.value = databaseErrorText(t('settings.databaseSwitchFailed'))
+  }
+}
 
 const qrExpiresLabel = computed(() => {
   if (!qrExpiresAt.value) return ''
@@ -529,6 +650,113 @@ async function saveCoach() {
   <p v-else-if="loadError" class="local-note error-text">{{ loadError }}</p>
 
   <template v-else>
+    <section class="settings-card card">
+      <div class="settings-head">
+        <span class="settings-icon"><Database :size="20" /></span>
+        <div>
+          <h2>{{ t('settings.databaseTitle') }}</h2>
+          <p class="muted">{{ t('settings.databaseIntro') }}</p>
+        </div>
+        <span
+          class="badge"
+          :class="{ 'badge-ok': databaseStore.database?.state === 'ready' }"
+        >
+          {{ databaseStateLabel }}
+        </span>
+      </div>
+
+      <p v-if="databaseStore.loading" class="local-note">
+        {{ t('settings.databaseLoading') }}
+      </p>
+      <p
+        v-else-if="databaseStore.error && !databaseStore.database"
+        class="local-note error-text"
+      >
+        {{ databaseStore.error || t('settings.databaseUnavailable') }}
+      </p>
+
+      <dl v-if="databaseStore.database" class="status-grid">
+        <div class="span-2">
+          <dt>{{ t('settings.databasePath') }}</dt>
+          <dd class="database-path">{{ databaseStore.database.path }}</dd>
+        </div>
+        <div>
+          <dt>{{ t('settings.databaseSource') }}</dt>
+          <dd>{{ databaseSourceLabel }}</dd>
+        </div>
+        <div>
+          <dt>{{ t('settings.databaseData') }}</dt>
+          <dd>
+            {{
+              databaseStore.database?.hasData
+                ? t('settings.databaseHasData')
+                : t('settings.databaseNoData')
+            }}
+          </dd>
+        </div>
+      </dl>
+
+      <p
+        v-if="databaseStore.database?.state === 'invalid'"
+        class="local-note error-text"
+      >
+        {{ t('settings.databaseInvalid') }}
+      </p>
+      <p
+        v-if="databaseStore.database && !databaseStore.database.canSwitch"
+        class="local-note warning-text"
+      >
+        {{ t('settings.databaseLocked') }}
+      </p>
+
+      <div v-if="databaseStore.database?.canInitialize" class="form-actions">
+        <button
+          type="button"
+          class="ghost-button"
+          :disabled="databaseInitializeDisabled"
+          @click="initializeDatabase"
+        >
+          <Database :size="15" />
+          {{
+            databaseStore.busy
+              ? t('settings.databaseInitializing')
+              : t('settings.databaseInitialize')
+          }}
+        </button>
+      </div>
+
+      <form class="settings-form" @submit.prevent="switchDatabase">
+        <label class="span-2">
+          {{ t('settings.databaseSwitchLabel') }}
+          <input
+            v-model="databasePathInput"
+            :disabled="
+              !databaseStore.database?.canSwitch || databaseStore.busy
+            "
+            spellcheck="false"
+          />
+        </label>
+        <div class="form-actions">
+          <button
+            class="primary-button"
+            type="submit"
+            :disabled="databaseSubmitDisabled"
+          >
+            <FolderOpen :size="15" />
+            {{ t('settings.databaseSwitch') }}
+          </button>
+        </div>
+      </form>
+
+      <p class="local-note">{{ t('settings.databaseSwitchHint') }}</p>
+      <p v-if="databaseMessage" class="local-note success-text">
+        {{ databaseMessage }}
+      </p>
+      <p v-if="databaseError" class="local-note error-text">
+        {{ databaseError }}
+      </p>
+    </section>
+
     <section class="settings-card card">
       <div class="settings-head">
         <span class="settings-icon"><ShieldCheck :size="20" /></span>

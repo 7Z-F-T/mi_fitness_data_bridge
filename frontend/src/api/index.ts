@@ -1,6 +1,16 @@
-import type { CoachApi, FitnessApi, SettingsApi } from './types'
-import { mockApi, mockCoachApi, mockSettingsApi } from './mock'
-import { createCoachHttpApi, createHttpApi, createSettingsHttpApi } from './http'
+import type { CoachApi, FitnessApi, SettingsApi, SystemApi } from './types'
+import {
+  mockApi,
+  mockCoachApi,
+  mockSettingsApi,
+  mockSystemApi,
+} from './mock'
+import {
+  createCoachHttpApi,
+  createHttpApi,
+  createSettingsHttpApi,
+  createSystemHttpApi,
+} from './http'
 
 // The local FastAPI server injects this runtime marker when it serves the
 // built dashboard. A static build (GitHub Pages demo or `pnpm preview`) has no
@@ -24,3 +34,6 @@ export const coachApi: CoachApi = baseUrl ? createCoachHttpApi(baseUrl) : mockCo
 export const settingsApi: SettingsApi = baseUrl
   ? createSettingsHttpApi(baseUrl)
   : mockSettingsApi
+export const systemApi: SystemApi = baseUrl
+  ? createSystemHttpApi(baseUrl)
+  : mockSystemApi

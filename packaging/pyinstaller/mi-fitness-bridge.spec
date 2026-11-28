@@ -50,7 +50,13 @@ ICON = str(_icon) if _icon is not None and _icon.is_file() else None
 # set narrow: collecting every MCP/fastapi/pydantic submodule also imports
 # optional CLI/style extras that are not installed (for example mcp.cli ->
 # typer). The optional Anthropic SDK is guarded for minimal installs.
-hiddenimports = ["mcp.server", "mcp.server.stdio", "mcp.types"]
+hiddenimports = [
+    "mcp.server",
+    "mcp.server.stdio",
+    "mcp.types",
+    "mi_fitness_mcp.cli_database",
+    "mi_fitness_mcp.database_paths",
+]
 for _module in (
     "uvicorn",
     "keyring.backends",

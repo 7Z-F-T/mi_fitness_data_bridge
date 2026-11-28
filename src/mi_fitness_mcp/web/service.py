@@ -105,6 +105,11 @@ class FitnessService:
         self._db = None
         self._query = None
 
+    def rebind(self, db_path: Path | str) -> None:
+        """Point the read service at a different cache after a database switch."""
+        self.db_path = Path(db_path)
+        self.invalidate()
+
     @property
     def db(self) -> Database:
         self._load()

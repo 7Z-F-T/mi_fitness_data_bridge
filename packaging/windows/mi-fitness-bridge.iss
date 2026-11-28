@@ -56,4 +56,32 @@ Name: "{group}\Uninstall {#MyAppName}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Parameters: "desktop"; Tasks: desktopicon
 
 [Run]
+; Write the initial database path through the app itself so the installer
+; respects platformdirs and never overwrites an existing config.json.
+Filename: "{app}\{#MyAppExeName}"; Parameters: "database set --path ""{code:GetDatabasePath}"" --if-missing"; Flags: runhidden waituntilterminated; StatusMsg: "Configuring database path..."
 Filename: "{app}\{#MyAppExeName}"; Parameters: "desktop"; Description: "Launch {#MyAppName}"; Flags: nowait postinstall skipifsilent
+
+[Code]
+var
+  DataDirPage: TInputDirWizardPage;
+
+procedure InitializeWizard;
+begin
+  DataDirPage := CreateInputDirPage(wpSelectDir,
+    'Data folder',
+    'Where should Mi Fitness Bridge store its SQLite database?',
+    'The app will create mi_fitness.db in this folder. If a configuration already exists, it is kept.',
+    False, '');
+  DataDirPage.Add('');
+  DataDirPage.Values[0] := ExpandConstant('{localappdata}\mi-fitness-mcp');
+end;
+
+function GetDatabasePath(Param: String): String;
+var
+  DataDir: String;
+begin
+  DataDir := DataDirPage.Values[0];
+  if DataDir = '' then
+    DataDir := ExpandConstant('{localappdata}\mi-fitness-mcp');
+  Result := AddBackslash(DataDir) + 'mi_fitness.db';
+end;

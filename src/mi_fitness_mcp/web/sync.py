@@ -84,6 +84,20 @@ class SyncCoordinator:
     def is_active(self) -> bool:
         return bool(self._task and not self._task.done())
 
+    def rebind(self, db_path: Path | str) -> None:
+        """Use another cache after the user switches databases.
+
+        Switching while a sync is active is refused: the running task must
+        finish (or be cancelled) before its target path can change.
+        """
+        if self.is_active:
+            raise SyncInProgressError()
+        self.db_path = Path(db_path)
+        self._state = "idle"
+        self._sync_id = None
+        self._last_error_code = None
+        self._last_error_message = None
+
     async def start(
         self,
         data_types: list[str] | None = None,
